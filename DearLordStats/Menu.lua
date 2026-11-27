@@ -122,6 +122,7 @@ SlashCmdList["DEARLORDSTATS"] = function(msg)
         elseif cmd == "loot" then ns.OpenPanel("loot")
         elseif cmd == "economy" or cmd == "advice" or cmd == "money" then ns.OpenPanel("economy")
         elseif cmd == "census" then ns.OpenPanel("census")
+        elseif cmd == "runs" or cmd == "dungeons" or cmd == "dungeon" then ns.OpenPanel("dungeons")
         elseif cmd == "perf" then
             if arg == "off" or arg == "on" then db.perfWarn = arg == "on"; ns.say("slow-work warnings " .. arg); return end
             local list = {}

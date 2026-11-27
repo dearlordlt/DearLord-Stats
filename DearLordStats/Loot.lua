@@ -71,6 +71,7 @@ local function record(link, count, attempt)
     if ah then entry.ah, entry.ahAge = ah, age end
     loot.list[key] = entry
     loot.charKey = ns.charKey
+    if ns.RunAddItem then ns.RunAddItem(id, quality, price, count, name) end
     if quality >= 2 then
         table.insert(loot.drops, { name = name, link = link, q = quality, n = count, value = value, t = time() })
         if #loot.drops > 60 then table.remove(loot.drops, 1) end
@@ -99,6 +100,7 @@ ns.On("CHAT_MSG_MONEY", function(msg)
     if total <= 0 then return end
     local loot = lootOf(ns.session)
     loot.coin, loot.charKey = loot.coin + total, ns.charKey
+    if ns.RunAddCoin then ns.RunAddCoin(total) end
     if ns.PanelDirty then ns.PanelDirty() end
 end, "loot:coin")
 

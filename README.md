@@ -21,7 +21,8 @@ On screen, always: one small window you can drag anywhere.
   game's latency number refreshes every ~30 s; `lag` is measured on your own casts and updates live);
   a level bar with rested XP drawn on it, XP per hour, last gain, kills and quests to level
   (rested-aware), time to level; a pet block (portrait, XP bar coloured by happiness, loyalty,
-  training points); net gold and gold per hour; a skill bar for the profession you are working on.
+  training points); net gold and gold per hour; inside a dungeon, the run so far (time, XP and XP per
+  hour, profit and profit per hour); a skill bar for the profession you are working on.
 
 **Damage meter:** one window for the whole group, solo, in a party or in a raid, drawn from the
 game's own meter (the combat log is closed to addons here, so this is also where Details gets its
@@ -196,6 +197,19 @@ The report (`/dls`, or click either text block; resizable, Escape closes):
   - **Session**: looted coin, vendor value (and how much of it is junk), worth with the auction house,
     per hour, drops by quality, the most valuable stacks, notable drops. Has its own reset.
   - **History**: one line per earlier loot session, with the total and the average per hour.
+- **Dungeons** (`/dls runs`): every dungeon or raid visit counted on its own, from walking in to
+  walking out: XP, looted coin, grey items at a vendor, the other items at a vendor and at the auction
+  house (a backed price, less the 5% cut), and the profit: coin, grey, and each other stack at the
+  better of the two. Repairs are not taken off. Per hour counts only the time inside. Coming back into
+  the same dungeon within 15 minutes (a corpse run, a trip to a vendor) carries the same run on; a
+  `/reload` or a logout inside keeps it open. A run in a dungeon that gives no XP shows only the gold.
+  - *This character* / *All characters* (with a chip per character): tiles for runs, time inside, XP
+    per hour (over runs that gave XP), gold per hour and profit; the runs, newest first (hover for the
+    breakdown); and a table per dungeon, sorted by gold per hour, to see which one pays best.
+  - Click a run for its page: the gold breakdown, XP, levels, fights and kills, time in combat, damage
+    done and taken, biggest pull, deaths and close calls, quests handed in, best drop, the group, and
+    every item with its vendor and auction value.
+  The last 500 runs of the account are kept.
 - **Auction prices**: the addon scans the auction house itself: click **Scan prices** under the
   auction house window (it shows the progress; keep the window open until it is done, about 10
   seconds), or type `/dls scan`. A scan asked for while the auction house is busy (just opened, or in

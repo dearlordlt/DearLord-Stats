@@ -208,6 +208,7 @@ function UnitCanAttack(_, u) return world.threat[u] ~= nil end
 function UnitIsUnit(a, b) return a == b end
 function IsInGroup() return world.party ~= nil end
 function IsInInstance() if world.instance then return true, world.instance end return false, "none" end
+function GetInstanceInfo() if world.instance then return world.instanceName or world.zone, world.instance, 1, "Normal", 5, 0, false, 389 end return world.zone, "none", 0, "", 0, 0, false, 0 end
 -- the pet bar: Growl sits in slot 4, on autocast unless world.growl is false
 function GetPetActionInfo(i) if i == 4 and world.pet then return "Growl", "tex", false, false, true, world.growl ~= false, 2649 end end
 function IsInRaid() return false end
@@ -566,6 +567,7 @@ if MODE == "bare" then
     C_AuctionHouse, TooltipDataProcessor, hooksecurefunc, GetNormalizedRealmName, DearLordAuctionDB = nil, nil, nil, nil, nil
     GetMerchantNumItems, GetMerchantItemInfo, GetMerchantItemID = nil, nil, nil
     C_FriendList, UnitIsPlayer = nil, nil
+    GetInstanceInfo = nil                         -- the dungeon's name then comes from the zone text
     UnitHealth = function() return secret() end
     UnitPower = function() return secret() end
     C_Spell.GetSpellCooldown = nil
@@ -1918,7 +1920,124 @@ if MODE ~= "bare" then
     ns.lastFight, ns.db.diag.fights, ns.db.diag.fightsFromMeter, ns.db.showRecap = keepLast, keepFights, keepMeter, keepRecap
     world.hp, world.mana, world.targetLevel, world.targetName = keepWorld[1], keepWorld[2], keepWorld[3], keepWorld[4]
 end
+-- dungeon runs: walk in, earn and loot, step out and back in, another dungeon, a reload, the log
+local runT = {}
+do
+    local keepZone = world.zone
+    local function enter(name, reload) world.instance, world.instanceName, world.zone = "party", name, name; fire("PLAYER_ENTERING_WORLD", false, reload or false); advance(1) end
+    local function leave() world.instance, world.instanceName, world.zone = nil, nil, keepZone; fire("PLAYER_ENTERING_WORLD", false, false); advance(1) end
+    local listBefore = #((ns.db.runs and ns.db.runs.list) or {})
+    runT.noneOutside = ns.OpenRun() == nil
+    enter("Ragefire Chasm")
+    local run = ns.OpenRun()
+    runT.started = run ~= nil and run.dungeon == "Ragefire Chasm" and run.inside == true and run.char == ns.charKey
+    local xpBefore = ns.session.xp
+    world.xp = world.xp + 120; fire("PLAYER_XP_UPDATE", "player")
+    fire("CHAT_MSG_MONEY", "You loot 12 Silver, 5 Copper")
+    lootMsg(4867, 0, "Broken Scorpid Leg", 2); lootMsg(2140, 2, "Carving Knife"); lootMsg(783, 1, "Light Hide", 3)
+    world.party = { party1 = { name = "Tankard", class = "Warrior" } }; fire("GROUP_ROSTER_UPDATE")
+    ns.RunAddFight({ kills = 2, duration = 20, dmg = 300, petDmg = 50, taken = 120, close = true, mobs = 2 })
+    ns.RunAddDeath()
+    fire("QUEST_TURNED_IN", 123)
+    advance(120)
+    runT.hudInside = blockText("run")
+    runT.xp, runT.xpExpected = run.xp, ns.session.xp - xpBefore
+    runT.coin, runT.grey, runT.vendor = run.coin, run.grey, run.vendor
+    runT.items = run.items[2140] and run.items[2140].n == 1 and run.items[783] and run.items[783].n == 3 and run.items[4867] and run.items[4867].n == 2
+    runT.extras = run.fights == 1 and run.kills == 2 and run.dmg == 350 and run.taken == 120 and run.close == 1 and run.bigPull == 2 and run.deaths == 1
+        and run.quests == 1 and run.group and run.group.Tankard == "WARRIOR" and run.best and run.best.name == "Carving Knife"
+    world.party = nil; fire("GROUP_ROSTER_UPDATE")
+    local v = ns.RunValue(run)
+    local best = 0
+    for _, it in ipairs(ns.RunItems(run)) do
+        if it.q >= 1 then
+            local net
+            if ns.AuctionBacked and ns.AuctionBacked(it.id) then net = ns.AuctionNet(ns.AuctionFairPrice(it.id), it.n) end
+            best = best + math.max(it.vendor, net or 0)
+        end
+    end
+    runT.value = v
+    runT.profitOk = v.profit == run.coin + run.grey + best and v.ahItems + v.unpriced == 2 and v.gph ~= nil and v.xph ~= nil
+    local secsIn = run.secs
+    runT.secsIn = secsIn
+    leave()
+    runT.hudOutside = blockText("run")
+    runT.left = ns.OpenRun() == run and run.inside == false
+    advance(15); lootMsg(783, 1, "Light Hide", 1); fire("CHAT_MSG_MONEY", "You loot 1 Gold"); advance(20)    -- outside, past the loading screen: not the run's
+    runT.outsideIgnored = run.coin == runT.coin and run.items[783].n == 3
+    advance(300)
+    enter("Ragefire Chasm")
+    advance(10)
+    runT.rejoined = ns.OpenRun() == run and run.inside and run.secs >= secsIn + 9 and run.secs <= secsIn + 13
+    leave()
+    enter("Wailing Caverns")
+    local run2 = ns.OpenRun()
+    runT.newDungeon = run2 ~= run and run2.dungeon == "Wailing Caverns" and run.open == nil and run.ended ~= nil
+    fire("CHAT_MSG_MONEY", "You loot 2 Silver"); advance(90)
+    leave(); advance(16 * 60)
+    runT.expired = ns.OpenRun() == nil and run2.open == nil
+    -- a run with no XP, and a reload inside it
+    enter("The Deadmines")
+    local run3 = ns.OpenRun()
+    fire("CHAT_MSG_MONEY", "You loot 30 Silver"); advance(70)
+    enter("The Deadmines", true)
+    runT.reloadKeeps = ns.OpenRun() == run3 and run3.coin == 3000
+    runT.noXP = ns.RunValue(run3).xph == nil and not (blockText("run") or ""):find("xp")
+    ns.db.showRun = false; advance(1); runT.hudOff = blockText("run") == nil; ns.db.showRun = true
+    leave()
+    -- a walk in and straight out leaves nothing behind
+    enter("Shadowfang Keep"); leave(); enter("The Deadmines")
+    runT.emptyDropped = true
+    for _, r in ipairs(ns.db.runs.list) do if r.dungeon == "Shadowfang Keep" then runT.emptyDropped = false end end
+    leave(); advance(16 * 60)
+    runT.count = #ns.db.runs.list - listBefore
+    -- the log: this character, a run's page, all characters with an alt's run
+    table.insert(ns.db.runs.list, 1, { char = "Alt Ter-Elsewhere", dungeon = "The Deadmines", started = wall - 86400, ended = wall - 86000, secs = 400, xp = 0,
+        coin = 5000, grey = 0, vendor = 0, items = {}, fights = 3, kills = 5, deaths = 0, close = 0, dmg = 0, taken = 0, combat = 0, bigPull = 2, quests = 0 })
+    local function shownLefts()
+        local t = {}
+        for _, f in ipairs(frames) do if f.kind == "Frame" and f.shown and f.left and f.left.text ~= "" then t[#t + 1] = strip(f.left.text) end end
+        return table.concat(t, "\n")
+    end
+    ns.OpenPanel("dungeons"); panelText("Dungeons / this character")
+    local page = shownLefts()
+    runT.mine = page:find("Ragefire Chasm", 1, true) ~= nil and page:find("Wailing Caverns", 1, true) ~= nil and page:find("By dungeon", 1, true) == nil
+        and page:find("BY DUNGEON", 1, true) ~= nil and not page:find("Alt", 1, true)
+    for _, f in ipairs(frames) do if f.kind == "Frame" and f.shown and rawget(f, "onClick") and f.left and strip(f.left.text):find("Ragefire Chasm", 1, true) then f.onClick(); break end end
+    panelText("Dungeons / a run")
+    page = shownLefts()
+    runT.page = page:find("Coin looted", 1, true) ~= nil and page:find("Best drop", 1, true) ~= nil and page:find("Carving Knife", 1, true) ~= nil and page:find("Tankard", 1, true) ~= nil
+    for _, f in ipairs(frames) do if f.kind == "Button" and f.scopeKey == "all" and f.scripts.OnClick then f.scripts.OnClick(f) end end
+    panelText("Dungeons / all characters")
+    page = shownLefts()
+    runT.all = page:find("Alt", 1, true) ~= nil and page:find("Ragefire Chasm", 1, true) ~= nil
+    for _, f in ipairs(frames) do if f.kind == "Button" and rawget(f, "chipKey") == "Alt Ter-Elsewhere" and f.shown then f.scripts.OnClick(f) end end
+    page = shownLefts()
+    runT.chip = page:find("Alt", 1, true) ~= nil and page:find("Ragefire Chasm", 1, true) == nil
+    for _, f in ipairs(frames) do if f.kind == "Button" and rawget(f, "chipKey") == "*" and f.shown then f.scripts.OnClick(f) end end
+    table.remove(ns.db.runs.list, 1)
+    world.zone = keepZone
+end
 local function check(name, ok) io.write(string.format("   [%s] %s\n", ok and "ok" or "FAIL", name)); if not ok then os.exit_code = 1 end end
+local function runChecks()
+    check("runs: none outside a dungeon; walking in starts one for this character", runT.noneOutside and runT.started)
+    check("runs: XP gained inside counts (" .. tostring(runT.xp) .. ")", runT.xp == runT.xpExpected and (runT.xp or 0) > 0)
+    check("runs: coin 1205, grey 2x12, other items 350 + 3x50 at a vendor (" .. tostring(runT.coin) .. ", " .. tostring(runT.grey) .. ", " .. tostring(runT.vendor) .. ")",
+        runT.coin == 1205 and runT.items and ((runT.grey == 24 and runT.vendor == 500) or (MODE == "bare" and runT.grey == 0 and runT.vendor == 0)))
+    check("runs: profit is coin + grey + each item at the better of vendor and a backed auction price (" .. tostring(runT.value and runT.value.profit) .. ")", runT.profitOk)
+    check("runs: fights, kills, damage, close calls, biggest pull, deaths, quests, group and best drop", runT.extras)
+    check("runs: the XP window shows the run inside (" .. tostring(runT.hudInside) .. ") and not outside", (runT.hudInside or ""):find("Ragefire Chasm", 1, true) ~= nil
+        and (runT.hudInside or ""):find("xp", 1, true) ~= nil and runT.hudOutside == nil)
+    check("runs: stepping out keeps the run, and loot outside is not its", runT.left and runT.outsideIgnored)
+    check("runs: back within 15 minutes, the same run goes on and the time outside is not counted", runT.rejoined)
+    check("runs: another dungeon closes the run and starts a new one; 16 minutes out closes it too", runT.newDungeon and runT.expired)
+    check("runs: a reload inside keeps the run", runT.reloadKeeps)
+    check("runs: a run without XP shows no XP, and the setting takes the line away", runT.noXP and runT.hudOff)
+    check("runs: in and straight out leaves nothing; three runs kept (" .. tostring(runT.count) .. ")", runT.emptyDropped and runT.count == 3)
+    check("runs: the log lists this character's runs and the dungeon table", runT.mine)
+    check("runs: a click opens the run's page with gold, the run, the group and the loot", runT.page)
+    check("runs: all characters shows the alt's run, and its chip shows only that", runT.all and runT.chip)
+end
 local c = ns.char.combat
 if MODE == "bare" then
     check("no internal errors logged", #(ns.db.errors or {}) == 0)
@@ -1931,6 +2050,7 @@ if MODE == "bare" then
         for _, r in ipairs(ns.HealthRows()) do if r.name == "Damage meter" then state = r.state end end
         check("meter: without the game's damage meter the window stays away and the client checks say so", ns.huds.meter.shown == false and state == "bad")
     end
+    runChecks()
     check("summary keeps the safety line when health is never readable", ns.SummaryText(false):find("Safety: a fight costs %d+%% of its health") ~= nil)
     io.write("\n" .. ns.SummaryText(false) .. "\n")
     if #(ns.db.errors or {}) > 0 then for _, e in ipairs(ns.db.errors) do io.write("   x" .. e.count .. " [" .. e.where .. "] " .. e.msg .. "\n") end end
@@ -1942,6 +2062,7 @@ if os.getenv("SV") then                       -- started from a real saved-varia
     os.exit(os.exit_code or 0)
 end
 check("6 fights on the character", c.fights == 6)
+runChecks()
 check("all 6 fights came from the damage meter", ns.db.diag.fightsFromMeter == 6)
 check("pet block: name and level, progress, kills from the last pet gain, happiness, loyalty, TP (" .. tostring(petLineHappy) .. ")",
     petLineHappy == "Humar  6 | 5%  19 kills | happy 125%  ·  Rebellious 1/6  ·  25 TP to spend")

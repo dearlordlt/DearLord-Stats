@@ -21,7 +21,7 @@ local panel, scroll, child, footer, noteBox, summaryBox, selectAll, searchBox
 local function innerWidth() return ((panel and panel:GetWidth()) or WIDTH) - PAD * 2 - 8 end
 local FONT = STANDARD_TEXT_FONT
 local TABS = { { key = "combat", text = "Combat" }, { key = "abilities", text = "Abilities" },
-    { key = "professions", text = "Professions" }, { key = "economy", text = "Economy" }, { key = "prices", text = "Prices" }, { key = "census", text = "Census" }, { key = "journal", text = "Journal" },
+    { key = "professions", text = "Professions" }, { key = "economy", text = "Economy" }, { key = "dungeons", text = "Dungeons" }, { key = "prices", text = "Prices" }, { key = "census", text = "Census" }, { key = "journal", text = "Journal" },
     { key = "summary", text = "Summary" }, { key = "settings", text = "Settings" } }
 local SCOPES = {
     combat = { { key = "session", text = "Session" }, { key = "level", text = "Level" }, { key = "character", text = "Total" } },
@@ -29,11 +29,12 @@ local SCOPES = {
     summary = { { key = "one", text = "Current" }, { key = "all", text = "All characters" }, { key = "text", text = "Copy text" }, { key = "checks", text = "Client checks" } },
     economy = { { key = "advice", text = "Advice" }, { key = "session", text = "Session" }, { key = "history", text = "History" } },
     census = { { key = "classes", text = "Classes" }, { key = "races", text = "Races" }, { key = "places", text = "Guilds & zones" } },
+    dungeons = { { key = "mine", text = "This character" }, { key = "all", text = "All characters" } },
 }
 
 local tabButtons, scopeButtons = {}, {}
 local rows, used = {}, 0
-local state = { tab = "combat", scope = { combat = "session", abilities = "session", summary = "one", economy = "advice", census = "classes" }, dirty = true, offset = 0 }
+local state = { tab = "combat", scope = { combat = "session", abilities = "session", summary = "one", economy = "advice", census = "classes", dungeons = "mine" }, dirty = true, offset = 0 }
 local cursor = 0
 -- the column rows are drawn into: x offset and width inside the scroll child (see COLUMNS / SECTION)
 local colX, colW = 0, nil
@@ -1188,6 +1189,151 @@ function render.census(scope)
     ENDCOLUMNS()
 end
 
+----------------------------------------------------------------------
+-- dungeon runs
+----------------------------------------------------------------------
+local function charLabel(key)
+    local c = key and ns.db.chars[key]
+    return classHex(c and c.classFile or "") .. (key and key:match("^(.-)%-") or key or "?") .. "|r"
+end
+
+local function runBreakdown(run, v)
+    local t = { "Coin looted: " .. m(v.coin), "Grey items at a vendor: " .. m(v.grey), "Other items at a vendor: " .. m(v.vendor) }
+    if v.ahItems > 0 then t[#t + 1] = "Other items at the auction house: " .. m(v.ah) .. " (" .. v.ahItems .. (v.ahItems == 1 and " item" or " items") .. ", after the 5% cut)" end
+    if v.unpriced > 0 then t[#t + 1] = v.unpriced .. (v.unpriced == 1 and " item has" or " items have") .. " no auction price, counted at the vendor" end
+    t[#t + 1] = "Profit: " .. m(v.profit) .. ", each item at the better of vendor and auction house"
+    if (run.deaths or 0) > 0 then t[#t + 1] = run.deaths .. (run.deaths == 1 and " death" or " deaths") end
+    t[#t + 1] = "Click for the whole run."
+    return table.concat(t, "\n")
+end
+
+local function runPage(run)
+    local v = ns.RunValue(run)
+    KV(ns.BLUE .. "< all runs|r", "", { onClick = function() state.run = nil; renderNow() end })
+    local when = date("%d %b %H:%M", run.started or 0)
+    TITLE(W .. (run.dungeon or "?") .. "|r", charLabel(run.char) .. L .. "  ·  " .. when .. "  ·  " .. ns.shortTime(run.secs or 0) .. " inside" ..
+        (run.open and (run.inside and "  ·  now" or "  ·  stepped out") or "") .. "|r")
+    GAP(4)
+    local tiles = {}
+    if (run.xp or 0) > 0 then
+        tiles[#tiles + 1] = { ns.shortNumber(run.xp), "xp" }
+        tiles[#tiles + 1] = { v.xph and ns.shortNumber(v.xph) or "-", "xp / hour" }
+    end
+    tiles[#tiles + 1] = { m(v.profit), "profit", "coin, grey items, and the other items at the better of vendor and auction house" }
+    tiles[#tiles + 1] = { v.gph and m(v.gph) or "-", "gold / hour" }
+    TILES(tiles)
+    COLUMNS(2)
+    SECTION(function()
+        H("Gold")
+        KV(L .. "Coin looted|r", W .. ns.money(v.coin) .. "|r")
+        KV(L .. "Grey items, at a vendor|r", W .. ns.money(v.grey) .. "|r")
+        KV(L .. "Other items, at a vendor|r", W .. ns.money(v.vendor) .. "|r")
+        KV(L .. "Other items, at the auction house|r", v.ahItems > 0 and (W .. ns.money(v.ah) .. "|r" .. L .. "  " .. v.ahItems .. (v.ahItems == 1 and " item" or " items") .. "|r") or (L .. "no prices|r"),
+            { tip = "The fair price (the lowest buyout, capped by what it went for lately) less the 5% cut, for items seen on three scan days or listed three times."
+                .. (v.unpriced > 0 and ("\n" .. v.unpriced .. (v.unpriced == 1 and " item has" or " items have") .. " no such price and count at the vendor.") or "") })
+        KV(L .. "Profit|r", ns.GREEN .. ns.strip(ns.money(v.profit)) .. "|r", { tip = "Coin plus grey items plus every other stack at the better of vendor and auction house. Repairs are not taken off." })
+        H("The run")
+        if (run.xp or 0) > 0 then KV(L .. "XP|r", W .. ns.shortNumber(run.xp) .. "|r" .. (v.xph and (L .. "  ·  " .. ns.shortNumber(v.xph) .. " per hour|r") or "")) end
+        if run.levelEnd and run.level and run.levelEnd > run.level then KV(L .. "Levels|r", W .. run.level .. " > " .. run.levelEnd .. "|r")
+        elseif run.level then KV(L .. "Level|r", W .. run.level .. "|r") end
+        KV(L .. "Fights  ·  kills|r", W .. (run.fights or 0) .. "|r" .. L .. "  ·  |r" .. W .. (run.kills or 0) .. "|r")
+        if (run.combat or 0) > 0 then
+            KV(L .. "In combat|r", W .. ns.shortTime(run.combat) .. "|r" .. ((run.secs or 0) > 0 and (L .. "  ·  " .. pctText(math.min(1, run.combat / run.secs)) .. " of the time|r") or ""))
+        end
+        if (run.dmg or 0) > 0 then KV(L .. "Damage done  ·  taken|r", W .. ns.shortNumber(run.dmg) .. "|r" .. L .. "  ·  |r" .. W .. ns.shortNumber(run.taken or 0) .. "|r", { tip = "Your damage and your pet's, and the damage you took." }) end
+        if (run.bigPull or 0) > 1 then KV(L .. "Biggest pull|r", W .. run.bigPull .. "|r" .. L .. " mobs|r") end
+        KV(L .. "Deaths|r", (run.deaths or 0) > 0 and (ns.RED .. run.deaths .. "|r") or (W .. "0|r"))
+        if (run.close or 0) > 0 then KV(L .. "Close calls|r", ns.AMBER .. run.close .. "|r", { tip = "Fights that took you under 20% health, or where the low-health warning came up." }) end
+        if (run.quests or 0) > 0 then KV(L .. "Quests handed in|r", W .. run.quests .. "|r") end
+        if run.best then KV(L .. "Best drop|r", ns.QualityColor(run.best.q) .. (run.best.name or "?") .. "|r", { link = run.best.id and ("item:" .. run.best.id) or nil }) end
+        if run.group and next(run.group) then
+            local names = {}
+            for name, class in pairs(run.group) do names[#names + 1] = classHex(class) .. name .. "|r" end
+            table.sort(names)
+            H("Group")
+            P(table.concat(names, L .. ", |r"))
+        end
+    end)
+    local items = ns.RunItems(run)
+    if #items > 0 then
+        SECTION(function()
+            local show = HX("Loot", "runs:items", #items, 12, "top")
+            for i = 1, show do
+                local e = items[i]
+                local right = W .. ns.money(e.vendor) .. "|r"
+                if e.net then
+                    right = e.sellAt == "ah" and (L .. "vendor " .. ns.strip(ns.money(e.vendor)) .. "  ·  |r" .. ns.GREEN .. "AH " .. ns.strip(ns.money(e.net)) .. "|r")
+                        or (W .. "vendor " .. ns.strip(ns.money(e.vendor)) .. "|r" .. L .. "  ·  AH " .. ns.strip(ns.money(e.net)) .. "|r")
+                end
+                KV(ns.QualityColor(e.q) .. e.name .. "|r" .. L .. "  x" .. e.n .. "|r", right, { link = type(e.id) == "number" and ("item:" .. e.id) or nil })
+            end
+        end)
+    end
+    ENDCOLUMNS()
+end
+
+function render.dungeons(scope)
+    if state.run then runPage(state.run); return end
+    local all = scope == "all"
+    if all then
+        local keys, count = ns.RunChars()
+        if #keys > 1 then
+            local options = { { key = "*", text = "Everyone" } }
+            for _, k in ipairs(keys) do options[#options + 1] = { key = k, text = charLabel(k) .. L .. " " .. count[k] .. "|r" } end
+            CHIPS({ { options = options, current = state.runChar or "*", pick = function(k) state.runChar = k ~= "*" and k or nil; state.offset = 0; renderNow() end } })
+            GAP(4)
+        end
+    end
+    local runs = ns.RunsFor(all and state.runChar or (not all and ns.charKey) or nil)
+    if #runs == 0 then
+        P(L .. "Each dungeon or raid you walk into is counted here, from going in to coming out: XP, coin, loot at a vendor and at the auction house, and the profit per hour. "
+            .. "Coming back in within 15 minutes (after a death, or a trip to a vendor) carries the same run on.|r")
+        return
+    end
+    local secs, profit, xp, xpSecs = 0, 0, 0, 0
+    local values = {}
+    for i, run in ipairs(runs) do
+        local v = ns.RunValue(run)
+        values[i] = v
+        secs, profit = secs + (run.secs or 0), profit + v.profit
+        if (run.xp or 0) > 0 then xp, xpSecs = xp + run.xp, xpSecs + (run.secs or 0) end
+    end
+    TILES({
+        { tostring(#runs), #runs == 1 and "run" or "runs" },
+        { ns.shortTime(secs), "inside" },
+        { xpSecs >= 60 and ns.shortNumber(xp / xpSecs * 3600) or "-", "xp / hour", "over the runs that gave XP" },
+        { secs >= 60 and m(profit / secs * 3600) or "-", "gold / hour", "coin, grey items, and the other items at the better of vendor and auction house" },
+        { m(profit), "profit" },
+    })
+    COLUMNS(2)
+    SECTION(function()
+        local show = HX("Runs", "runs:list", #runs, 15)
+        for i = 1, show do
+            local run, v = runs[i], values[i]
+            local left = L .. date("%d %b %H:%M", run.started or 0) .. "  |r" .. W .. (run.dungeon or "?") .. "|r"
+                .. (all and ("  " .. charLabel(run.char)) or "") .. L .. "  " .. ns.shortTime(run.secs or 0) .. "|r"
+                .. (run.open and (run.inside and (ns.GREEN .. "  now|r") or (ns.AMBER .. "  out|r")) or "")
+            local right = {}
+            if (run.xp or 0) > 0 then right[#right + 1] = W .. ns.shortNumber(run.xp) .. "|r" .. L .. " xp" .. (v.xph and (" · " .. ns.shortNumber(v.xph) .. "/h") or "") .. "|r" end
+            right[#right + 1] = W .. m(v.profit) .. "|r" .. (v.gph and (L .. " · " .. m(v.gph) .. "/h|r") or "")
+            KV(left, table.concat(right, L .. "   |r"), { tip = runBreakdown(run, v), onClick = function() state.run = run; state.offset = 0; renderNow() end })
+        end
+    end)
+    local by = ns.RunsByDungeon(runs)
+    SECTION(function()
+        H("By dungeon")
+        for _, d in ipairs(by) do
+            local right = {}
+            if d.xph then right[#right + 1] = W .. ns.shortNumber(d.xph) .. "|r" .. L .. " xp/h|r" end
+            right[#right + 1] = W .. (d.gph and m(d.gph) or "-") .. "|r" .. L .. "/h|r"
+            KV(W .. d.name .. "|r" .. L .. "  " .. d.runs .. "x  ·  " .. ns.shortTime(d.avgSecs) .. " each|r", table.concat(right, L .. "   |r"),
+                { tip = d.runs .. (d.runs == 1 and " run" or " runs") .. ", " .. ns.shortTime(d.secs) .. " inside.\nAverage profit " .. m(d.avgProfit) .. " a run"
+                    .. (d.deaths > 0 and (", " .. d.deaths .. (d.deaths == 1 and " death" or " deaths") .. " in all") or "") .. ".\nSorted by gold per hour." })
+        end
+    end)
+    ENDCOLUMNS()
+end
+
 function render.settings() end     -- a page of controls, handled in renderNow
 
 function render.journal()
@@ -1507,7 +1653,7 @@ local function build()
         local b = textButton(panel, 11)
         b:SetScript("OnClick", function(self)
             state.scope[state.tab] = self.scopeKey
-            state.offset = 0
+            state.offset, state.run = 0, nil
             renderNow()
         end)
         scopeButtons[i] = b
@@ -1773,7 +1919,7 @@ function ns.PanelDirty() state.dirty = true end
 function ns.OpenPanel(tab, query)
     if not panel then build() end
     if tab == "loot" then tab, state.scope.economy = "economy", "session" end        -- the Loot tab grew into Economy (2.7)
-    if tab and tab ~= state.tab then state.tab, state.offset = tab, 0 end
+    if tab and tab ~= state.tab then state.tab, state.offset, state.run = tab, 0, nil end
     if query ~= nil and searchBox then searchBox:SetText(query); state.priceQuery, state.priceItem = query, nil end
     local pos = ns.db.panel or ns.defaults.panel
     local size = ns.db.panelSize

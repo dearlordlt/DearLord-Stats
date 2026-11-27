@@ -272,3 +272,14 @@ later key. `/petattack [@pettarget,exists,harm,nodead]` in the shot macros is me
 orders the pets onto what the pet already attacks, so the pet keeps its target (suggested to the
 owner, result not reported).
 
+## Dungeon runs: what is still to be seen in the game (written 27 November 2026)
+
+2.37.0 counts each dungeon or raid visit (`Runs.lua`). Built from the harness only; to check from
+the first real save (`DearLordStatsDB.runs.list`):
+
+- the name `GetInstanceInfo()` gives here (the run falls back to the zone text without it);
+- whether winning a roll ("You won: X") is followed by "You receive loot: X". Only the second is
+  counted; if it does not come, rolled items are missing from the runs and the loot session alike;
+- coin from a group: "Your share of the loot is X" arrives as `CHAT_MSG_MONEY` and is counted like
+  "You loot X".
+

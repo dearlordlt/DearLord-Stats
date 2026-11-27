@@ -20,6 +20,7 @@ local CONTROLS = {
     { type = "check", key = "showStats", label = "FPS, latency and lag row at the top of the XP window" },
     { type = "check", key = "showXP", label = "XP window" },
     { type = "check", key = "showGold", label = "Gold line in the XP window" },
+    { type = "check", key = "showRun", label = "Dungeon line in the XP window: time, XP and profit of the run you are in" },
     { type = "check", key = "showProf", label = "Profession line while gathering or crafting" },
     { type = "check", key = "showPet", label = "Hunter pet lines: level, XP, happiness, loyalty, training points" },
     { type = "check", key = "showThreat", label = "Threat window: opens with each fight when you have a pet out or a group" },

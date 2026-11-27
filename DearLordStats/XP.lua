@@ -102,6 +102,7 @@ local function onXPUpdate()
         end
         if gain > 0 then
             ns.session.xp = ns.session.xp + gain
+            if ns.RunAddXP then ns.RunAddXP(gain) end
             local poolBefore = restedBefore
             ns.After(0.3, function() classifyGain(gain, poolBefore, oldLevel) end, "xp:classify")
         end
@@ -376,8 +377,10 @@ newBlock("stats", false, 1)                     -- fps, latency and lag, as a sl
 newBlock("xp", true, 2, { 0.58, 0.20, 0.78 })
 newBlock("pet", true, 1, MOOD_COLOR[2])
 newBlock("gold", false, 1)
+newBlock("run", false, 1)                       -- the dungeon run you are in
 newBlock("prof", true, 1, { 0.20, 0.48, 0.86 })
 blocks.gold.icon:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon")
+blocks.run.icon:SetTexture("Interface\\Icons\\INV_Misc_Key_03")
 blocks.stats.icon:Hide()
 local divider = xpwin:CreateTexture(nil, "ARTWORK")      -- hairline under the stats row
 divider:SetTexture(BAR_TEXTURE)
@@ -598,6 +601,17 @@ local function refresh()
     if earned > 0 and elapsed >= 30 then gold[#gold + 1] = V(money(earned / elapsed * 3600)) .. Lb(" per hour") end
     setSubs(b, table.concat(gold, SEP))
     setBlock(b, showXP and db.showGold ~= false)
+
+    -- the dungeon run you are in: time, XP when it gives any, profit
+    b = blocks.run
+    local run = showXP and ns.RunHud and ns.RunHud() or nil
+    if run then
+        local parts = { V(run.name) .. Lb(" " .. shortTime(run.secs)) }
+        if run.xp > 0 then parts[#parts + 1] = V("+" .. shortNumber(run.xp)) .. Lb(" xp") .. (run.xph and Lb(" · " .. shortNumber(run.xph) .. "/h") or "") end
+        parts[#parts + 1] = V(money(run.profit)) .. (run.gph and Lb(" · ") .. V(money(run.gph)) .. Lb("/h") or "")
+        setSubs(b, table.concat(parts, SEP))
+    end
+    setBlock(b, run ~= nil)
 
     -- the profession being worked on
     b = blocks.prof

@@ -196,6 +196,7 @@ local function finalize(f, data)
 
     addTo(ns.session.combat, f)
     addTo(ns.char.combat, f)
+    if ns.RunAddFight then ns.RunAddFight(f) end
     local char = ns.char
     if f.level then
         char.byLevel[f.level] = char.byLevel[f.level] or ns.newAggregate()
@@ -332,6 +333,7 @@ ns.On("PLAYER_DEAD", function()
     if not char then return end
     table.insert(char.deathLog, { t = time(), level = ns.curLevel, zone = ns.zone(), sub = S(GetSubZoneText and GetSubZoneText()) })
     if #char.deathLog > 40 then table.remove(char.deathLog, 1) end
+    if ns.RunAddDeath then ns.RunAddDeath() end
     if fight then fight.died = true
     else
         ns.session.combat.deaths = ns.session.combat.deaths + 1
