@@ -185,8 +185,6 @@ local function buildRow(page, c)
         end
         row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         row:SetScript("OnClick", function(_, button) step(button == "RightButton" and -1 or 1) end)
-        row:EnableMouseWheel(true)
-        row:SetScript("OnMouseWheel", function(_, delta) step(delta > 0 and -1 or 1) end)
 
     elseif c.type == "slider" then
         local track = CreateFrame("Frame", nil, row)
@@ -217,8 +215,6 @@ local function buildRow(page, c)
         track:SetScript("OnMouseDown", function() page.dragging = row; fromCursor() end)
         track:SetScript("OnMouseUp", function() page.dragging = nil end)
         track:SetScript("OnUpdate", function() if page.dragging == row then fromCursor() end end)
-        row:EnableMouseWheel(true)
-        row:SetScript("OnMouseWheel", function(_, delta) set((ns.db[c.key] or c.min) + delta * c.step) end)
         row:SetScript("OnClick", nil)
     end
     return row

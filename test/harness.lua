@@ -1345,16 +1345,16 @@ ns.ResetLoot(); ns.OpenPanel("loot"); panelText("Loot after reset")
 for _, f in ipairs(frames) do if f.kind == "Button" and f.scopeKey == "history" and f.scripts.OnClick then f.scripts.OnClick(f) end end
 panelText("Economy / history")
 ns.OpenPanel("settings"); advance(1)
-local touched, fontBefore = 0, ns.db.fontSize
+local touched, fontBefore, wheelRows = 0, ns.db.fontSize, 0
 for _, f in ipairs(frames) do
     local c = rawget(f, "control")
     if c and not c.header and c.label ~= "Reset every setting to its default" then
         touched = touched + 1
         if f.scripts.OnEnter then f.scripts.OnEnter(f); f.scripts.OnLeave(f) end
+        if f.scripts.OnMouseWheel then wheelRows = wheelRows + 1 end
         if c.type == "slider" then
-            f.scripts.OnMouseWheel(f, 1)
             local tr = rawget(f, "track"); tr.scripts.OnMouseDown(tr); tr.scripts.OnUpdate(tr); tr.scripts.OnMouseUp(tr)
-        elseif c.type == "choice" then f.scripts.OnClick(f, "LeftButton"); f.scripts.OnMouseWheel(f, -1)
+        elseif c.type == "choice" then f.scripts.OnClick(f, "LeftButton"); f.scripts.OnClick(f, "RightButton"); f.scripts.OnClick(f, "LeftButton")
         else f.scripts.OnClick(f, "LeftButton") end
     end
 end
@@ -2338,6 +2338,7 @@ check("loot reset filed the session under history", ns.db.lootHistory and #ns.db
 check("junk in bags: 4 x 12c", (select(1, ns.JunkInBags())) == 48)
 check("settings page: every control exercised (" .. touched .. ") and values changed", touched >= 23 and settingsChanged)
 check("settings reset restores defaults", afterReset)
+check("settings rows ignore the mouse wheel, so scrolling the page changes nothing (" .. wheelRows .. ")", wheelRows == 0)
 check("report resize remembered (760x620) and rows re-flowed to the new width", resized and resized.w == 760 and resized.h == 620)
 check("double-click fits the height to the content (" .. tostring(fitted and fitted.h) .. ")", fitted and fitted.h ~= 620 and fitted.h >= 260)
 check("a saved height taller than the screen is clamped to it (" .. tostring(clamped and clamped.h) .. ")", clamped and clamped.h == 980 and clamped.w == 760)
