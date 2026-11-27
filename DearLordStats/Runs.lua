@@ -223,22 +223,46 @@ function ns.RunChars()
     return keys, count
 end
 
--- per dungeon: runs, time, profit and XP, the XP only over the runs that gave some
+-- the middle value (the mean of the two middle ones for an even count); nil for an empty list
+local function median(list)
+    local n = #list
+    if n == 0 then return nil end
+    table.sort(list)
+    if n % 2 == 1 then return list[(n + 1) / 2] end
+    return (list[n / 2] + list[n / 2 + 1]) / 2
+end
+ns.Median = median
+
+-- per dungeon: runs, time, profit and XP (the XP only over the runs that gave some), the median run
+-- (a run cut short, the tank gone after the first pull, hardly moves it) and the best run by profit
 function ns.RunsByDungeon(runs)
     local by, order = {}, {}
     for _, run in ipairs(runs) do
         local d = by[run.dungeon]
-        if not d then d = { name = run.dungeon, runs = 0, secs = 0, profit = 0, xp = 0, xpSecs = 0, deaths = 0 }; by[run.dungeon] = d; order[#order + 1] = d end
+        if not d then
+            d = { name = run.dungeon, runs = 0, secs = 0, profit = 0, xp = 0, xpSecs = 0, deaths = 0, m = { secs = {}, profit = {}, gph = {}, xp = {}, xph = {} } }
+            by[run.dungeon] = d; order[#order + 1] = d
+        end
         local v = ns.RunValue(run)
         d.runs, d.secs, d.profit, d.deaths = d.runs + 1, d.secs + (run.secs or 0), d.profit + v.profit, d.deaths + (run.deaths or 0)
-        if (run.xp or 0) > 0 then d.xp, d.xpSecs = d.xp + run.xp, d.xpSecs + (run.secs or 0) end
+        if (run.xp or 0) > 0 then
+            d.xp, d.xpSecs = d.xp + run.xp, d.xpSecs + (run.secs or 0)
+            table.insert(d.m.xp, run.xp)
+            if v.xph then table.insert(d.m.xph, v.xph) end
+        end
+        table.insert(d.m.secs, run.secs or 0); table.insert(d.m.profit, v.profit)
+        if v.gph then table.insert(d.m.gph, v.gph) end
+        if not d.best or v.profit > d.bestValue.profit then d.best, d.bestValue = run, v end
     end
     for _, d in ipairs(order) do
         d.avgSecs, d.avgProfit = d.secs / d.runs, d.profit / d.runs
         d.gph = d.secs >= 60 and d.profit / d.secs * 3600 or nil
         d.xph = d.xpSecs >= 60 and d.xp / d.xpSecs * 3600 or nil
+        d.median = { secs = median(d.m.secs), profit = median(d.m.profit), gph = median(d.m.gph), xp = median(d.m.xp), xph = median(d.m.xph) }
+        d.m = nil
     end
-    table.sort(order, function(a, b) return (a.gph or 0) > (b.gph or 0) end)
+    -- the typical run decides the order: the median gold per hour, the overall one while there is none
+    table.sort(order, function(a, b) return (a.median.gph or a.gph or 0) > (b.median.gph or b.gph or 0) end)
     return order
 end
 

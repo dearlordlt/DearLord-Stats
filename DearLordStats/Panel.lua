@@ -1323,12 +1323,29 @@ function render.dungeons(scope)
     SECTION(function()
         H("By dungeon")
         for _, d in ipairs(by) do
-            local right = {}
-            if d.xph then right[#right + 1] = W .. ns.shortNumber(d.xph) .. "|r" .. L .. " xp/h|r" end
-            right[#right + 1] = W .. (d.gph and m(d.gph) or "-") .. "|r" .. L .. "/h|r"
-            KV(W .. d.name .. "|r" .. L .. "  " .. d.runs .. "x  ·  " .. ns.shortTime(d.avgSecs) .. " each|r", table.concat(right, L .. "   |r"),
-                { tip = d.runs .. (d.runs == 1 and " run" or " runs") .. ", " .. ns.shortTime(d.secs) .. " inside.\nAverage profit " .. m(d.avgProfit) .. " a run"
-                    .. (d.deaths > 0 and (", " .. d.deaths .. (d.deaths == 1 and " death" or " deaths") .. " in all") or "") .. ".\nSorted by gold per hour." })
+            local md = d.median
+            local function rates(xph, gph)
+                local right = {}
+                if xph then right[#right + 1] = W .. ns.shortNumber(xph) .. "|r" .. L .. " xp/h|r" end
+                right[#right + 1] = W .. (gph and m(gph) or "-") .. "|r" .. L .. "/h|r"
+                return table.concat(right, L .. "   |r")
+            end
+            local multi = d.runs >= 2
+            KV(W .. d.name .. "|r" .. L .. "  " .. d.runs .. (d.runs == 1 and " run" or " runs") .. "|r",
+                multi and "" or rates(d.xph, d.gph),
+                { tip = d.runs .. (d.runs == 1 and " run" or " runs") .. ", " .. ns.shortTime(d.secs) .. " inside.\nAverage: " .. ns.shortTime(d.avgSecs) .. " and " .. m(d.avgProfit) .. " a run"
+                    .. (d.gph and (", " .. m(d.gph) .. " per hour over all of them") or "")
+                    .. (d.deaths > 0 and (".\n" .. d.deaths .. (d.deaths == 1 and " death" or " deaths") .. " in all") or "")
+                    .. ".\nSorted by the median run's gold per hour.",
+                    onClick = not multi and function() state.run = d.best; state.offset = 0; renderNow() end or nil })
+            if multi then
+                KV(L .. "median run  " .. ns.shortTime(md.secs or 0) .. "  ·  |r" .. W .. m(md.profit or 0) .. "|r" .. (md.xp and (L .. "  ·  " .. ns.shortNumber(md.xp) .. " xp|r") or ""),
+                    rates(md.xph, md.gph), { indent = 12, tip = "The middle run: half went better, half worse. A run cut short (the tank gone after the first pull) hardly moves it, where it would drag an average down." })
+                local b, bv = d.best, d.bestValue
+                KV(L .. "best run  " .. date("%d %b", b.started or 0) .. "  " .. ns.shortTime(b.secs or 0) .. "  ·  |r" .. ns.GREEN .. m(bv.profit) .. "|r"
+                    .. ((b.xp or 0) > 0 and (L .. "  ·  " .. ns.shortNumber(b.xp) .. " xp|r") or ""),
+                    rates(bv.xph, bv.gph), { indent = 12, tip = "The run that made the most. Click for its page.", onClick = function() state.run = b; state.offset = 0; renderNow() end })
+            end
         end
     end)
     ENDCOLUMNS()

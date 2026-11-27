@@ -2011,6 +2011,12 @@ do
     panelText("Dungeons / all characters")
     page = shownLefts()
     runT.all = page:find("Alt", 1, true) ~= nil and page:find("Ragefire Chasm", 1, true) ~= nil
+    -- two Deadmines runs now (yours 30s, the alt's 50s): a median and a best line under it
+    local dm
+    for _, d in ipairs(ns.RunsByDungeon(ns.RunsFor(nil))) do if d.name == "The Deadmines" then dm = d end end
+    runT.median = dm and dm.runs == 2 and dm.median.profit == 4000 and dm.best.char == "Alt Ter-Elsewhere" and dm.median.xp == nil
+        and page:find("median run", 1, true) ~= nil and page:find("best run", 1, true) ~= nil
+    runT.medianOdd = ns.Median({ 5, 1, 900 }) == 5 and ns.Median({}) == nil
     for _, f in ipairs(frames) do if f.kind == "Button" and rawget(f, "chipKey") == "Alt Ter-Elsewhere" and f.shown then f.scripts.OnClick(f) end end
     page = shownLefts()
     runT.chip = page:find("Alt", 1, true) ~= nil and page:find("Ragefire Chasm", 1, true) == nil
@@ -2037,6 +2043,7 @@ local function runChecks()
     check("runs: the log lists this character's runs and the dungeon table", runT.mine)
     check("runs: a click opens the run's page with gold, the run, the group and the loot", runT.page)
     check("runs: all characters shows the alt's run, and its chip shows only that", runT.all and runT.chip)
+    check("runs: a dungeon run twice gets a median run (one cut short hardly moves it) and its best run", runT.median and runT.medianOdd)
 end
 local c = ns.char.combat
 if MODE == "bare" then

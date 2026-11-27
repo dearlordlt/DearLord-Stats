@@ -205,7 +205,10 @@ The report (`/dls`, or click either text block; resizable, Escape closes):
   `/reload` or a logout inside keeps it open. A run in a dungeon that gives no XP shows only the gold.
   - *This character* / *All characters* (with a chip per character): tiles for runs, time inside, XP
     per hour (over runs that gave XP), gold per hour and profit; the runs, newest first (hover for the
-    breakdown); and a table per dungeon, sorted by gold per hour, to see which one pays best.
+    breakdown); and a table per dungeon to see which one pays best. A dungeon run more than once gets
+    a *median run* line (the middle run: one cut short, the tank gone after the first pull, hardly
+    moves it, where it would drag an average down) and a *best run* line (the most profit, click for
+    its page); the table is sorted by the median run's gold per hour.
   - Click a run for its page: the gold breakdown, XP, levels, fights and kills, time in combat, damage
     done and taken, biggest pull, deaths and close calls, quests handed in, best drop, the group, and
     every item with its vendor and auction value.
