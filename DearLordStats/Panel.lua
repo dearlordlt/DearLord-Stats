@@ -1298,13 +1298,11 @@ function render.dungeons(scope)
         secs, profit = secs + (run.secs or 0), profit + v.profit
         if (run.xp or 0) > 0 then xp, xpSecs = xp + run.xp, xpSecs + (run.secs or 0) end
     end
-    TILES({
-        { tostring(#runs), #runs == 1 and "run" or "runs" },
-        { ns.shortTime(secs), "inside" },
-        { xpSecs >= 60 and ns.shortNumber(xp / xpSecs * 3600) or "-", "xp / hour", "over the runs that gave XP" },
-        { secs >= 60 and m(profit / secs * 3600) or "-", "gold / hour", "coin, grey items, and the other items at the better of vendor and auction house" },
-        { m(profit), "profit" },
-    })
+    local tiles = { { tostring(#runs), #runs == 1 and "run" or "runs" }, { ns.shortTime(secs), "inside" } }
+    if xp > 0 then tiles[#tiles + 1] = { xpSecs >= 60 and ns.shortNumber(xp / xpSecs * 3600) or "-", "xp / hour", "over the runs that gave XP" } end     -- no XP anywhere: only the gold matters
+    tiles[#tiles + 1] = { secs >= 60 and m(profit / secs * 3600) or "-", "gold / hour", "coin, grey items, and the other items at the better of vendor and auction house" }
+    tiles[#tiles + 1] = { m(profit), "profit" }
+    TILES(tiles)
     COLUMNS(2)
     SECTION(function()
         local show = HX("Runs", "runs:list", #runs, 15)
