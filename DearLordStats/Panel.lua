@@ -1270,6 +1270,11 @@ local function runPage(run)
         end)
     end
     ENDCOLUMNS()
+    if run.open then
+        GAP(8)
+        KV(ns.BLUE .. "End this run|r", L .. "after a reset|r", { onClick = function() ns.EndRun(); state.run = nil; renderNow() end,
+            tip = "For a dungeon that was reset: going back in should count as a new run. Whoever resets gets the game's message and the run ends by itself; the rest of the group ends it here (or /dls runs end). Standing inside, a new run starts at once." })
+    end
 end
 
 function render.dungeons(scope)

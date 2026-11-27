@@ -1982,6 +1982,15 @@ do
     fire("CHAT_MSG_MONEY", "You loot 30 Silver"); advance(70)
     enter("The Deadmines", true)
     runT.reloadKeeps = ns.OpenRun() == run3 and run3.coin == 3000
+    -- the button inside: the run ends and a new one starts at once
+    ns.EndRun(); local run4 = ns.OpenRun()
+    runT.endButton = run3.open == nil and run3.endedByHand and run4 and run4 ~= run3 and run4.inside and run4.dungeon == "The Deadmines"
+    fire("CHAT_MSG_MONEY", "You loot 1 Silver"); advance(70)
+    -- the reset message: outside, the open run of that dungeon ends; inside again, a new one
+    leave(); fire("CHAT_MSG_SYSTEM", "Ragefire Chasm has been reset."); local notThis = run4.open == true
+    fire("CHAT_MSG_SYSTEM", "The Deadmines has been reset.")
+    runT.reset = notThis and run4.open == nil and run4.reset == true
+    enter("The Deadmines"); runT.resetNew = ns.OpenRun() ~= run4 and ns.OpenRun() ~= nil
     runT.noXP = ns.RunValue(run3).xph == nil and not (blockText("run") or ""):find("xp")
     ns.db.showRun = false; advance(1); runT.hudOff = blockText("run") == nil; ns.db.showRun = true
     leave()
@@ -2011,10 +2020,10 @@ do
     panelText("Dungeons / all characters")
     page = shownLefts()
     runT.all = page:find("Alt", 1, true) ~= nil and page:find("Ragefire Chasm", 1, true) ~= nil
-    -- two Deadmines runs now (yours 30s, the alt's 50s): a median and a best line under it
+    -- three Deadmines runs now (yours 30s and 1s, the alt's 50s): a median and a best line under it
     local dm
     for _, d in ipairs(ns.RunsByDungeon(ns.RunsFor(nil))) do if d.name == "The Deadmines" then dm = d end end
-    runT.median = dm and dm.runs == 2 and dm.median.profit == 4000 and dm.best.char == "Alt Ter-Elsewhere" and dm.median.xp == nil
+    runT.median = dm and dm.runs == 3 and dm.median.profit == 3000 and dm.best.char == "Alt Ter-Elsewhere" and dm.median.xp == nil
         and page:find("median run", 1, true) ~= nil and page:find("best run", 1, true) ~= nil
     runT.medianOdd = ns.Median({ 5, 1, 900 }) == 5 and ns.Median({}) == nil
     for _, f in ipairs(frames) do if f.kind == "Button" and rawget(f, "chipKey") == "Alt Ter-Elsewhere" and f.shown then f.scripts.OnClick(f) end end
@@ -2038,8 +2047,10 @@ local function runChecks()
     check("runs: back within 15 minutes, the same run goes on and the time outside is not counted", runT.rejoined)
     check("runs: another dungeon closes the run and starts a new one; 16 minutes out closes it too", runT.newDungeon and runT.expired)
     check("runs: a reload inside keeps the run", runT.reloadKeeps)
+    check("runs: End this run inside ends it and starts a new one at once", runT.endButton)
+    check("runs: the game's reset message ends that dungeon's run (not another's); going back in starts a new one", runT.reset and runT.resetNew)
     check("runs: a run without XP shows no XP, and the setting takes the line away", runT.noXP and runT.hudOff)
-    check("runs: in and straight out leaves nothing; three runs kept (" .. tostring(runT.count) .. ")", runT.emptyDropped and runT.count == 3)
+    check("runs: in and straight out leaves nothing; four runs kept (" .. tostring(runT.count) .. ")", runT.emptyDropped and runT.count == 4)
     check("runs: the log lists this character's runs and the dungeon table", runT.mine)
     check("runs: a click opens the run's page with gold, the run, the group and the loot", runT.page)
     check("runs: all characters shows the alt's run, and its chip shows only that", runT.all and runT.chip)

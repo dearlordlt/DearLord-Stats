@@ -202,7 +202,10 @@ The report (`/dls`, or click either text block; resizable, Escape closes):
   house (a backed price, less the 5% cut), and the profit: coin, grey, and each other stack at the
   better of the two. Repairs are not taken off. Per hour counts only the time inside. Coming back into
   the same dungeon within 15 minutes (a corpse run, a trip to a vendor) carries the same run on; a
-  `/reload` or a logout inside keeps it open. A run in a dungeon that gives no XP shows only the gold.
+  `/reload` or a logout inside keeps it open. A reset ends the run, so going back in counts as a new
+  one: the player who resets gets the game's "... has been reset." and the run ends by itself; the
+  rest of the group clicks **End this run** on the run's page (or `/dls runs end`). A run in a dungeon
+  that gives no XP shows only the gold.
   - *This character* / *All characters* (with a chip per character): tiles for runs, time inside, XP
     per hour (over runs that gave XP), gold per hour and profit; the runs, newest first (hover for the
     breakdown); and a table per dungeon to see which one pays best. A dungeon run more than once gets

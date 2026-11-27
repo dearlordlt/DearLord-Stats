@@ -111,6 +111,32 @@ local function check()
 end
 ns.RunsCheck = check
 
+-- "Ruins of Lordaeron has been reset.": a fresh copy, so going back in starts a new run. Only the
+-- player who resets gets that line; the others end theirs with the button on the run's page.
+local RESET = (function()
+    local s = type(INSTANCE_RESET_SUCCESS) == "string" and INSTANCE_RESET_SUCCESS or "%s has been reset."
+    return "^" .. s:gsub("([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1"):gsub("%%s", "(.+)") .. "$"
+end)()
+ns.On("CHAT_MSG_SYSTEM", function(msg)
+    msg = S(msg)
+    local name = msg and msg:match(RESET)
+    local run = name and openRun()
+    if run and not run.inside and name:lower() == (run.dungeon or ""):lower() then
+        run.reset = true
+        close(run)
+    end
+end, "runs:reset")
+
+-- the button: end the open run now; standing inside, a new one starts at once
+function ns.EndRun()
+    local run = openRun()
+    if not run then return false end
+    run.endedByHand = true
+    close(run)
+    check()
+    return true
+end
+
 -- the run that loot, XP or a fight belongs to, if any
 local function current()
     local run = openRun()
