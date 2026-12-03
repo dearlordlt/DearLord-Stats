@@ -670,7 +670,7 @@ local function probeTrainer(event)
         local keys = {}
         for k, v in pairs(ct) do if type(k) == "string" then keys[#keys + 1] = k .. ":" .. type(v):sub(1, 1) end end
         table.sort(keys)
-        add("ctKeys", table.concat(keys, ",", 1, math.min(#keys, 60)))
+        add("ctKeys", tostring(#keys))
         add("ctShown", tostring(ct:IsShown()))
         local sb = ct.ScrollBox
         local dp = sb and sb.GetDataProvider and sb:GetDataProvider()
@@ -678,7 +678,7 @@ local function probeTrainer(event)
             local methods = {}
             for k, v in pairs(dp) do if type(v) == "function" then methods[#methods + 1] = k end end
             table.sort(methods)
-            add("dp", table.concat(methods, ","))
+            add("dp", tostring(#methods))
             local els = {}
             local ok, err = pcall(function()                    -- a tree: headers with their services under them
                 local count = 0
@@ -686,7 +686,7 @@ local function probeTrainer(event)
                     count = count + 1
                     local data = node.GetData and node:GetData() or node
                     local depth = node.GetDepth and node:GetDepth()
-                    if count <= 8 then els[#els + 1] = tostring(depth) .. ":" .. ns.dump(data) end
+                    if count <= 12 then els[#els + 1] = tostring(depth) .. ":" .. ns.dump(data) end
                 end
                 els[#els + 1] = "count=" .. count
             end)
@@ -700,7 +700,7 @@ local function probeTrainer(event)
     add("filters", try("f", function() return GetTrainerServiceTypeFilter("available"), GetTrainerServiceTypeFilter("unavailable"), GetTrainerServiceTypeFilter("used") end))
     local n = GetNumTrainerServices and N(GetNumTrainerServices()) or 0
     add("services", tostring(n))
-    for i = 1, math.min(n, 10) do
+    for i = 1, math.min(n, 14) do
         local tip = C_TooltipInfo and C_TooltipInfo.GetTrainerService and C_TooltipInfo.GetTrainerService(i)
         add("s" .. i, try("i", GetTrainerServiceInfo, i) .. " skill=" .. try("s", GetTrainerServiceSkillReq, i) .. " lvl=" .. try("l", GetTrainerServiceLevelReq, i)
             .. " cost=" .. try("c", GetTrainerServiceCost, i) .. " tip=" .. (tip and (ns.dump(tip.id) .. "/" .. ns.dump(tip.type)) or "nil"))
@@ -738,11 +738,12 @@ local function probeTrainer(event)
     while #d.trainerProbe > 6 do table.remove(d.trainerProbe, 1) end
     return kind
 end
-for _, ev in ipairs({ "TRAINER_SHOW", "CRAFT_SHOW", "PET_STABLE_SHOW" }) do
+-- the list fills in after the window opens: probe a second later, and once more on its first update
+for _, ev in ipairs({ "TRAINER_SHOW", "TRAINER_UPDATE", "CRAFT_SHOW" }) do
     ns.On(ev, function()
-        if trainerProbed[ev] and trainerProbed[ev] >= 3 then return end
+        if trainerProbed[ev] and trainerProbed[ev] >= 2 then return end
         trainerProbed[ev] = (trainerProbed[ev] or 0) + 1
-        ns.After(0.5, function() probeTrainer(ev) end, "prof:trainerprobe")
+        ns.After(1.5, function() probeTrainer(ev) end, "prof:trainerprobe")
     end, "prof:trainerprobe:" .. ev)
 end
 ns.OnLogin(function() if ns.db.diag then ns.db.diag.trainerProbe = nil end end, "prof:trainerprobe:login")
