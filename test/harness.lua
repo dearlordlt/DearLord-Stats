@@ -764,6 +764,7 @@ fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-y", 2575); fire("CHAT_MSG_LOOT"
 world.tooltip = "Tin Vein"; fire("UI_ERROR_MESSAGE", 50, "Requires Mining 65"); world.tooltip = nil
 world.tradeskillOpen = "Engineering"; fire("TRADE_SKILL_SHOW"); fire("TRADE_SKILL_LIST_UPDATE"); advance(1); world.tradeskillOpen = nil
 fire("TRAINER_SHOW"); advance(1)
+local trainerProbe = ns.db.diag and ns.db.diag.trainerProbe and ns.db.diag.trainerProbe[1]
 advance(2)
 hud("after mining, opening Engineering and visiting the trainer")
 PROFS[8][3] = 36; fire("SKILL_LINES_CHANGED"); advance(50)
@@ -2339,6 +2340,7 @@ check("loot reset filed the session under history", ns.db.lootHistory and #ns.db
 check("junk in bags: 4 x 12c", (select(1, ns.JunkInBags())) == 48)
 check("settings page: every control exercised (" .. touched .. ") and values changed", touched >= 23 and settingsChanged)
 check("settings reset restores defaults", afterReset)
+check("trainer probe: a trainer visit is noted for the saved variables", type(trainerProbe) == "string" and trainerProbe:find("services=", 1, true) ~= nil)
 do
     local profs = { Mining = { rank = 112 } }
     local iron = ns.NodeTipText("Iron Deposit", profs) or ""

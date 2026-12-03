@@ -642,3 +642,97 @@ end
 -- the minimap rewrites its tooltip while the mouse moves over the dots: look again often
 ns.Every(0.1, function() if GameTooltip and GameTooltip:IsShown() then decorateNodes(GameTooltip) end end, "prof:nodetip")
 ns.OnLogin(function() if ns.db.diag then ns.db.diag.nodeTip, ns.db.diag.nodeTipData = nil, nil end end, "prof:nodetip:login")
+
+----------------------------------------------------------------------
+-- probe: how this client builds the trainer window and the pet trainer, and what the pet's
+-- spellbook says (diag.trainerProbe, once per kind of window per session), before sorting them
+----------------------------------------------------------------------
+local trainerProbed = {}
+local function probeTrainer(event)
+    local d = ns.db and ns.db.diag
+    if not d then return end
+    local out = { "event=" .. event }
+    local function add(k, v) out[#out + 1] = k .. "=" .. v end
+    local function try(label, fn, ...) local r = { pcall(fn, ...) }; if r[1] then table.remove(r, 1); return ns.dump(r) end; return "error:" .. tostring(r[2]) end
+    -- visible frames with these words in their names
+    local seen = {}
+    for k, v in pairs(_G) do
+        if type(k) == "string" and type(v) == "table" and (k:find("Train") or k:find("Craft") or k:find("PetStable")) and not k:find("Tooltip") and not k:find("WhatsTraining") then
+            local ok, shown = pcall(function() return v.IsVisible and v:IsVisible() and v.GetObjectType and v:GetObjectType() == "Frame" end)
+            if ok and shown then seen[#seen + 1] = k end
+        end
+    end
+    table.sort(seen)
+    add("visible", table.concat(seen, ",", 1, math.min(#seen, 25)))
+    add("fn", "Update=" .. type(_G.ClassTrainerFrame_Update) .. " Init=" .. type(_G.ClassTrainerFrame_InitServiceButton))
+    local ct = _G.ClassTrainerFrame
+    if type(ct) == "table" then
+        local keys = {}
+        for k, v in pairs(ct) do if type(k) == "string" then keys[#keys + 1] = k .. ":" .. type(v):sub(1, 1) end end
+        table.sort(keys)
+        add("ctKeys", table.concat(keys, ",", 1, math.min(#keys, 60)))
+        add("ctShown", tostring(ct:IsShown()))
+        local sb = ct.ScrollBox
+        local dp = sb and sb.GetDataProvider and sb:GetDataProvider()
+        if dp then
+            local methods = {}
+            for _, m in ipairs({ "SetSortComparator", "Sort", "RemoveByPredicate", "Enumerate", "GetSize", "Find", "Insert" }) do methods[#methods + 1] = m .. ":" .. type(dp[m]):sub(1, 1) end
+            add("dp", table.concat(methods, ","))
+            local els = {}
+            if dp.Enumerate then for i, el in dp:Enumerate() do els[#els + 1] = ns.dump(el); if i >= 4 then break end end end
+            add("dpEls", table.concat(els, " "))
+            add("dpSize", tostring(dp.GetSize and dp:GetSize()))
+        else add("dp", "none") end
+        add("step", tostring(ct.skillStepIndex) .. "/" .. try("step", GetTrainerServiceStepIndex))
+    end
+    add("tradeskill", try("ts", IsTradeskillTrainer))
+    add("trainerType", (C_Trainer and C_Trainer.GetTrainerType) and try("tt", C_Trainer.GetTrainerType) or "none")
+    add("filters", try("f", function() return GetTrainerServiceTypeFilter("available"), GetTrainerServiceTypeFilter("unavailable"), GetTrainerServiceTypeFilter("used") end))
+    local n = GetNumTrainerServices and N(GetNumTrainerServices()) or 0
+    add("services", tostring(n))
+    for i = 1, math.min(n, 10) do
+        local tip = C_TooltipInfo and C_TooltipInfo.GetTrainerService and C_TooltipInfo.GetTrainerService(i)
+        add("s" .. i, try("i", GetTrainerServiceInfo, i) .. " skill=" .. try("s", GetTrainerServiceSkillReq, i) .. " lvl=" .. try("l", GetTrainerServiceLevelReq, i)
+            .. " cost=" .. try("c", GetTrainerServiceCost, i) .. " tip=" .. (tip and (ns.dump(tip.id) .. "/" .. ns.dump(tip.type)) or "nil"))
+    end
+    -- the old craft window, which beast training used in the original game
+    if GetNumCrafts then
+        local c = N(GetNumCrafts()) or 0
+        add("crafts", tostring(c) .. " line=" .. try("cl", GetCraftDisplaySkillLine))
+        for i = 1, math.min(c, 6) do add("c" .. i, try("ci", GetCraftInfo, i)) end
+    end
+    -- the pet's spellbook
+    local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet
+    local spells = {}
+    if C_SpellBook and C_SpellBook.GetSpellBookItemName and bank then
+        add("petHas", try("h", C_SpellBook.HasPetSpells))
+        for i = 1, 30 do
+            local ok, name, sub = pcall(C_SpellBook.GetSpellBookItemName, i, bank)
+            if not ok or name == nil then break end
+            spells[#spells + 1] = ns.dump(name) .. "(" .. ns.dump(sub) .. ")"
+        end
+        add("petBook", table.concat(spells, ","))
+        local ok, info = pcall(C_SpellBook.GetSpellBookItemInfo, 1, bank)
+        add("petInfo1", ok and ns.dump(info) or "error")
+    elseif GetSpellBookItemName then
+        for i = 1, 30 do
+            local ok, name, sub = pcall(GetSpellBookItemName, i, "pet")
+            if not ok or name == nil then break end
+            spells[#spells + 1] = ns.dump(name) .. "(" .. ns.dump(sub) .. ")"
+        end
+        add("petBookOld", table.concat(spells, ","))
+    end
+    local kind = event .. ":" .. tostring(n > 0 and S((GetTrainerServiceInfo(1))) or "none")
+    d.trainerProbe = d.trainerProbe or {}
+    d.trainerProbe[#d.trainerProbe + 1] = table.concat(out, " | ")
+    while #d.trainerProbe > 6 do table.remove(d.trainerProbe, 1) end
+    return kind
+end
+for _, ev in ipairs({ "TRAINER_SHOW", "CRAFT_SHOW", "PET_STABLE_SHOW" }) do
+    ns.On(ev, function()
+        if trainerProbed[ev] and trainerProbed[ev] >= 3 then return end
+        trainerProbed[ev] = (trainerProbed[ev] or 0) + 1
+        ns.After(0.5, function() probeTrainer(ev) end, "prof:trainerprobe")
+    end, "prof:trainerprobe:" .. ev)
+end
+ns.OnLogin(function() if ns.db.diag then ns.db.diag.trainerProbe = nil end end, "prof:trainerprobe:login")
