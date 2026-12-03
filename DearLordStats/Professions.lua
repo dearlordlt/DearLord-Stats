@@ -676,12 +676,22 @@ local function probeTrainer(event)
         local dp = sb and sb.GetDataProvider and sb:GetDataProvider()
         if dp then
             local methods = {}
-            for _, m in ipairs({ "SetSortComparator", "Sort", "RemoveByPredicate", "Enumerate", "GetSize", "Find", "Insert" }) do methods[#methods + 1] = m .. ":" .. type(dp[m]):sub(1, 1) end
+            for k, v in pairs(dp) do if type(v) == "function" then methods[#methods + 1] = k end end
+            table.sort(methods)
             add("dp", table.concat(methods, ","))
             local els = {}
-            if dp.Enumerate then for i, el in dp:Enumerate() do els[#els + 1] = ns.dump(el); if i >= 4 then break end end end
+            local ok, err = pcall(function()                    -- a tree: headers with their services under them
+                local count = 0
+                for _, node in dp:Enumerate(nil, nil, false) do
+                    count = count + 1
+                    local data = node.GetData and node:GetData() or node
+                    local depth = node.GetDepth and node:GetDepth()
+                    if count <= 8 then els[#els + 1] = tostring(depth) .. ":" .. ns.dump(data) end
+                end
+                els[#els + 1] = "count=" .. count
+            end)
+            if not ok then els[#els + 1] = "error:" .. tostring(err):sub(1, 120) end
             add("dpEls", table.concat(els, " "))
-            add("dpSize", tostring(dp.GetSize and dp:GetSize()))
         else add("dp", "none") end
         add("step", tostring(ct.skillStepIndex) .. "/" .. try("step", GetTrainerServiceStepIndex))
     end
