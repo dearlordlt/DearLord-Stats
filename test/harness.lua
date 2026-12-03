@@ -64,6 +64,7 @@ local function widget(kind, name)
     function M:SetShown(v) if v then self:Show() else self.shown = false end end
     function M:IsShown() return self.shown end
     function M:IsMouseOver() return false end
+    function M:GetObjectType() return self.kind end
     function M:SetSize(w, h) self.w, self.h = w, h end
     function M:SetWidth(w) self.w = w end
     function M:SetHeight(h) self.h = h end
@@ -2349,7 +2350,11 @@ do
         and copper:find("Copper Vein  1 · no skill-up", 1, true) and both:find("Peacebloom  1 · no Herbalism", 1, true)
         and both:find("|nSomething Else", 1, true) and ns.NodeTipText("Linen Cloth", profs) == nil
         and ns.NodeDifficulty(1, 1) == "orange" and ns.NodeDifficulty(1, 25) == "yellow" and ns.NodeDifficulty(1, 50) == "green" and ns.NodeDifficulty(1, 99) == "green" and ns.NodeDifficulty(1, 100) == "grey" and ns.NodeDifficulty(65, 90) == "yellow" and ns.NodeDifficulty(65, 164) == "green")
-    ns.safe("test:nodetip", ns.DecorateNodeTip, GameTooltip)
+    ns.safe("test:nodetip", function() ns.DecorateNodeTip(GameTooltip) end)
+    Minimap = widget("Frame", "Minimap"); function Minimap:IsMouseOver() return true end
+    local was = world.tooltip; world.tooltip = "Tin Vein"; advance(0.3); world.tooltip = was; Minimap = nil
+    local probe = ns.db.diag and ns.db.diag.nodeTip and ns.db.diag.nodeTip[1] or "none"
+    check("node tooltips: what the minimap's tooltip is gets noted for the saved variables (" .. probe .. ")", probe:find("GameTooltip", 1, true) ~= nil)
 end
 check("settings rows ignore the mouse wheel, so scrolling the page changes nothing (" .. wheelRows .. ")", wheelRows == 0)
 check("report resize remembered (760x620) and rows re-flowed to the new width", resized and resized.w == 760 and resized.h == 620)

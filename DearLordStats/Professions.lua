@@ -630,7 +630,63 @@ local function decorateNodes(tt)
 end
 ns.DecorateNodeTip = decorateNodes
 if GameTooltip and GameTooltip.HookScript then
-    GameTooltip:HookScript("OnShow", function(tt) ns.safe("prof:nodetip", decorateNodes, tt) end)
+    GameTooltip:HookScript("OnShow", function(tt) ns.safe("prof:nodetip", function() decorateNodes(tt) end) end)
 end
+-- the client's own call for the minimap's tooltip, where there is one
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.MinimapMouseover ~= nil then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.MinimapMouseover, function(tooltip)
+        ns.safe("prof:nodetip", function() decorateNodes(tooltip) end)
+    end)
+end
+
+-- what the minimap's tooltip is on this client, while the mouse is over the minimap: up to six
+-- different answers per session in the saved variables (diag.nodeTip), to see why a dot's name stays plain
+local probes, probeSeen, tipNames = 0, {}, nil
+local function describeText(v)
+    if v == nil then return "nil" end
+    if issecretvalue and issecretvalue(v) then return "<secret>" end
+    return type(v) == "string" and ("'" .. v:gsub("|", "!"):sub(1, 80) .. "'") or type(v)
+end
+local function probeMinimapTip()
+    local d = ns.db and ns.db.diag
+    local mm = _G.Minimap
+    if not d or probes >= 6 or type(mm) ~= "table" or not (mm.IsMouseOver and mm:IsMouseOver()) then return end
+    if not tipNames then                                        -- every tooltip frame there is, found once
+        tipNames = {}
+        for k, v in pairs(_G) do
+            if type(k) == "string" and type(v) == "table" and k:find("Tooltip", 1, true) and not k:find("TextLeft", 1, true)
+                and not k:find("TextRight", 1, true) and v.GetObjectType then
+                local ok, kind = pcall(v.GetObjectType, v)
+                if ok and kind == "GameTooltip" then tipNames[#tipNames + 1] = k end
+            end
+        end
+        table.sort(tipNames)
+    end
+    local parts = {}
+    for _, k in ipairs(tipNames) do
+        local tt = _G[k]
+        if tt.IsShown and tt:IsShown() then
+            local owner = tt.GetOwner and tt:GetOwner()
+            local ownerName = type(owner) == "table" and owner.GetName and owner:GetName() or tostring(owner)
+            local lines = {}
+            for i = 1, math.min(N(tt:NumLines()) or 0, 4) do
+                local fs = _G[k .. "TextLeft" .. i]
+                lines[#lines + 1] = describeText(fs and fs.GetText and fs:GetText())
+            end
+            parts[#parts + 1] = k .. " owner=" .. tostring(ownerName) .. " lines=" .. tostring(N(tt:NumLines())) .. " " .. table.concat(lines, ",")
+        end
+    end
+    local text = #parts > 0 and table.concat(parts, " | ") or "no tooltip shown"
+    if probeSeen[text] then return end
+    probeSeen[text] = true
+    probes = probes + 1
+    d.nodeTip = d.nodeTip or {}
+    d.nodeTip[probes] = text .. " · ttMinimap=" .. tostring(Enum and Enum.TooltipDataType and Enum.TooltipDataType.MinimapMouseover)
+end
+
 -- the minimap rewrites its tooltip while the mouse moves over the dots: look again often
-ns.Every(0.1, function() if GameTooltip and GameTooltip:IsShown() then decorateNodes(GameTooltip) end end, "prof:nodetip")
+ns.Every(0.1, function()
+    if GameTooltip and GameTooltip:IsShown() then decorateNodes(GameTooltip) end
+    probeMinimapTip()
+end, "prof:nodetip")
+ns.OnLogin(function() if ns.db.diag then ns.db.diag.nodeTip = nil end end, "prof:nodetip:login")
