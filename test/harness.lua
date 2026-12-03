@@ -763,7 +763,7 @@ fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-x", 2575); fire("CHAT_MSG_LOOT"
 fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-y", 2575); fire("CHAT_MSG_LOOT", "You receive loot: |cnIQ1:|Hitem:2835::|h[Rough Stone]|h|r.")
 world.tooltip = "Tin Vein"; fire("UI_ERROR_MESSAGE", 50, "Requires Mining 65"); world.tooltip = nil
 world.tradeskillOpen = "Engineering"; fire("TRADE_SKILL_SHOW"); fire("TRADE_SKILL_LIST_UPDATE"); advance(1); world.tradeskillOpen = nil
-fire("TRAINER_SHOW"); advance(1)
+fire("TRAINER_SHOW"); advance(2)
 local trainerProbe = ns.db.diag and ns.db.diag.trainerProbe and ns.db.diag.trainerProbe[1]
 advance(2)
 hud("after mining, opening Engineering and visiting the trainer")
