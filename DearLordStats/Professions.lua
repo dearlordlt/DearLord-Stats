@@ -547,7 +547,7 @@ ns.OnLogin(function() ranks = {}; refreshRanks(true); ranks = scanProfessions() 
 ns.Every(60, function() if not (InCombatLockdown and InCombatLockdown()) then checkNudges() end end, "prof:nudges")
 
 ----------------------------------------------------------------------
--- herb and ore names in tooltips (the minimap's dots, the node itself): coloured by what this
+-- herb and ore names in tooltips (the node in the world; on this client the minimap's text is secret): coloured by what this
 -- character's skill makes of them, with the skill the node needs. Red: cannot gather it yet;
 -- orange, yellow, green: a skill-up for sure, likely, unlikely; grey: no skill-up any more.
 ----------------------------------------------------------------------
@@ -634,8 +634,7 @@ if GameTooltip and GameTooltip.HookScript then
 end
 -- the client's own call for the minimap's tooltip, where there is one
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.MinimapMouseover ~= nil then
-    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.MinimapMouseover, function(tooltip, data)
-        ns.diagOnce("nodeTipData", function() return ns.dump(data) end)     -- is anything in it readable? (the text on the tooltip is not)
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.MinimapMouseover, function(tooltip)
         ns.safe("prof:nodetip", function() decorateNodes(tooltip) end)
     end)
 end

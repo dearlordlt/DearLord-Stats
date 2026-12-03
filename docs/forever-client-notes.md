@@ -283,3 +283,11 @@ the first real save (`DearLordStatsDB.runs.list`):
 - coin from a group: "Your share of the loot is X" arrives as `CHAT_MSG_MONEY` and is counted like
   "You loot X".
 
+## Minimap dot tooltips are secret (2026-12-03)
+
+Hovering a herb or ore dot on the minimap shows `GameTooltip` (owner UIParent, one line), but the
+line's text is a secret value: addons can show it, never read or compare it. The client's
+`TooltipDataProcessor` call for `Enum.TooltipDataType.MinimapMouseover` (= 21) does fire, but its data
+is `{ dataInstanceID = ..., lines = {}, type = 21 }`: no name either. So nothing can tell which node a
+minimap dot is. Node tooltips (2.38.0) work on the node in the world, where the name is readable.
+Questie does not read the dots either: its minimap pins are its own, placed from its database.
