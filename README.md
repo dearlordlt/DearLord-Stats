@@ -161,6 +161,9 @@ The report (`/dls`, or click either text block; resizable, Escape closes):
 - **Professions**: skill-ups this session, what you can craft *right now* from your bags for points
   (orange / yellow / green), a rough shopping list to the next milestone, remembered trainer unlocks,
   gathering by zone, nodes your skill was too low for.
+- **Herbs and ores in tooltips**, the minimap's dots included: each name coloured by this character's
+  skill, with the skill it needs. Red when you cannot gather it yet, orange / yellow / green for a
+  skill-up that is sure / likely / unlikely, grey when it gives none any more.
 - **In the game's profession window**, under the materials of the recipe you select, three lines:
   `Materials 22s 50c`, `Sells for 7s 0c  to a vendor`, `Loss 15s 50c  if you make it to sell` (or
   `Profit`). The last line is the second less the first. Materials count at their cheapest known

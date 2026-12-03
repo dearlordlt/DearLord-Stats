@@ -2338,6 +2338,19 @@ check("loot reset filed the session under history", ns.db.lootHistory and #ns.db
 check("junk in bags: 4 x 12c", (select(1, ns.JunkInBags())) == 48)
 check("settings page: every control exercised (" .. touched .. ") and values changed", touched >= 23 and settingsChanged)
 check("settings reset restores defaults", afterReset)
+do
+    local profs = { Mining = { rank = 112 } }
+    local iron = ns.NodeTipText("Iron Deposit", profs) or ""
+    local tin = ns.NodeTipText("Tin Vein", profs) or ""
+    local copper = ns.NodeTipText("|cffffffffCopper Vein|r", profs) or ""
+    local both = ns.NodeTipText("Copper Vein\nPeacebloom|nSomething Else", profs) or ""
+    check("node tooltips: red with the need below the skill, yellow and grey above it, several dots in one line (" .. both .. ")",
+        iron:find("|cffff3030Iron Deposit  125 · you 112|r", 1, true) and tin:find("|cffffff00Tin Vein  65 · likely skill-up|r", 1, true)
+        and copper:find("Copper Vein  1 · no skill-up", 1, true) and both:find("Peacebloom  1 · no Herbalism", 1, true)
+        and both:find("|nSomething Else", 1, true) and ns.NodeTipText("Linen Cloth", profs) == nil
+        and ns.NodeDifficulty(1, 1) == "orange" and ns.NodeDifficulty(1, 25) == "yellow" and ns.NodeDifficulty(1, 50) == "green" and ns.NodeDifficulty(1, 99) == "green" and ns.NodeDifficulty(1, 100) == "grey" and ns.NodeDifficulty(65, 90) == "yellow" and ns.NodeDifficulty(65, 164) == "green")
+    ns.safe("test:nodetip", ns.DecorateNodeTip, GameTooltip)
+end
 check("settings rows ignore the mouse wheel, so scrolling the page changes nothing (" .. wheelRows .. ")", wheelRows == 0)
 check("report resize remembered (760x620) and rows re-flowed to the new width", resized and resized.w == 760 and resized.h == 620)
 check("double-click fits the height to the content (" .. tostring(fitted and fitted.h) .. ")", fitted and fitted.h ~= 620 and fitted.h >= 260)

@@ -545,3 +545,92 @@ ns.On("SKILL_LINES_CHANGED", function() refreshRanks(false) end, "prof:skillline
 ns.On("CHAT_MSG_SKILL", function() ns.After(0.2, function() refreshRanks(false) end, "prof:skillmsg") end, "prof:skillmsg")
 ns.OnLogin(function() ranks = {}; refreshRanks(true); ranks = scanProfessions() end, "prof:login")
 ns.Every(60, function() if not (InCombatLockdown and InCombatLockdown()) then checkNudges() end end, "prof:nudges")
+
+----------------------------------------------------------------------
+-- herb and ore names in tooltips (the minimap's dots, the node itself): coloured by what this
+-- character's skill makes of them, with the skill the node needs. Red: cannot gather it yet;
+-- orange, yellow, green: a skill-up for sure, likely, unlikely; grey: no skill-up any more.
+----------------------------------------------------------------------
+local NODES = {
+    Mining = { ["Copper Vein"] = 1, ["Tin Vein"] = 65, ["Incendicite Mineral Vein"] = 65, ["Silver Vein"] = 75,
+        ["Ooze Covered Silver Vein"] = 75, ["Lesser Bloodstone Deposit"] = 75, ["Iron Deposit"] = 125,
+        ["Indurium Mineral Vein"] = 150, ["Gold Vein"] = 155, ["Ooze Covered Gold Vein"] = 155, ["Mithril Deposit"] = 175,
+        ["Ooze Covered Mithril Deposit"] = 175, ["Truesilver Deposit"] = 230, ["Ooze Covered Truesilver Deposit"] = 230,
+        ["Dark Iron Deposit"] = 230, ["Small Thorium Vein"] = 245, ["Ooze Covered Thorium Vein"] = 245,
+        ["Rich Thorium Vein"] = 275, ["Ooze Covered Rich Thorium Vein"] = 275, ["Small Obsidian Chunk"] = 305,
+        ["Large Obsidian Chunk"] = 305 },
+    Herbalism = { ["Peacebloom"] = 1, ["Silverleaf"] = 1, ["Earthroot"] = 15, ["Mageroyal"] = 50, ["Briarthorn"] = 70,
+        ["Stranglekelp"] = 85, ["Bruiseweed"] = 100, ["Wild Steelbloom"] = 115, ["Grave Moss"] = 120, ["Kingsblood"] = 125,
+        ["Liferoot"] = 150, ["Fadeleaf"] = 160, ["Goldthorn"] = 170, ["Khadgar's Whisker"] = 185, ["Wintersbite"] = 195,
+        ["Firebloom"] = 205, ["Purple Lotus"] = 210, ["Arthas' Tears"] = 220, ["Sungrass"] = 230, ["Blindweed"] = 235,
+        ["Ghost Mushroom"] = 245, ["Gromsblood"] = 250, ["Golden Sansam"] = 260, ["Dreamfoil"] = 270,
+        ["Mountain Silversage"] = 280, ["Plaguebloom"] = 285, ["Icecap"] = 290, ["Black Lotus"] = 300 },
+}
+local NODE = {}
+for prof, list in pairs(NODES) do for name, need in pairs(list) do NODE[name] = { prof = prof, need = need } end end
+ns.GATHER_NODES = NODE
+local NODE_HEX = { red = "ffff3030", orange = "ffff8040", yellow = "ffffff00", green = "ff40c040", grey = "ff9d9d9d" }
+local NODE_WORD = { orange = "skill-up", yellow = "likely skill-up", green = "unlikely skill-up", grey = "no skill-up" }
+
+-- the gathering colours: orange up to 25 points past the requirement, yellow to 50, green to 100, then grey
+-- (the first nodes count from 0: Copper Vein turns yellow at 25 and grey at 100)
+function ns.NodeDifficulty(need, rank)
+    if not rank or rank < need then return "red" end
+    if need == 1 then need = 0 end
+    if rank < need + 25 then return "orange" end
+    if rank < need + 50 then return "yellow" end
+    if rank < need + 100 then return "green" end
+    return "grey"
+end
+
+local function nodePiece(piece, profs)
+    local bare = piece:gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    bare = bare:match("^%s*(.-)%s*$")
+    local node = NODE[bare]
+    if not node then return piece end
+    local info = profs[node.prof]
+    local rank = info and info.rank
+    local level = ns.NodeDifficulty(node.need, rank)
+    local tag = level ~= "red" and NODE_WORD[level] or rank and ("you " .. rank) or ("no " .. node.prof)
+    local s, e = piece:find(bare, 1, true)
+    return piece:sub(1, s - 1) .. "|c" .. NODE_HEX[level] .. bare .. "  " .. node.need .. " · " .. tag .. "|r" .. piece:sub(e + 1)
+end
+
+-- a tooltip line, which may hold several names (one per dot under the mouse): nil when nothing in it is a node
+function ns.NodeTipText(text, profs)
+    local out, pos, changed = {}, 1, false
+    while true do
+        local s, e = text:find("\n", pos, true)
+        local s2, e2 = text:find("|n", pos, true)
+        if s2 and (not s or s2 < s) then s, e = s2, e2 end
+        local piece = text:sub(pos, s and s - 1 or -1)
+        local new = nodePiece(piece, profs)
+        if new ~= piece then changed = true end
+        out[#out + 1] = new
+        if not s then break end
+        out[#out + 1] = text:sub(s, e)
+        pos = e + 1
+    end
+    return changed and table.concat(out) or nil
+end
+
+local function decorateNodes(tt)
+    if not (ns.db and ns.db.nodeTips ~= false and ns.char) or not tt:IsShown() then return end
+    if tt.IsForbidden and tt:IsForbidden() then return end
+    local name = tt.GetName and tt:GetName()
+    if not name then return end
+    local changed = false
+    for i = 1, math.min(N(tt:NumLines()) or 0, 30) do
+        local fs = _G[name .. "TextLeft" .. i]
+        local text = fs and fs.GetText and S(fs:GetText())
+        local new = text and ns.NodeTipText(text, ns.char.prof or {})
+        if new then fs:SetText(new); changed = true end
+    end
+    if changed then pcall(tt.Show, tt) end                      -- widen it to the longer text
+end
+ns.DecorateNodeTip = decorateNodes
+if GameTooltip and GameTooltip.HookScript then
+    GameTooltip:HookScript("OnShow", function(tt) ns.safe("prof:nodetip", decorateNodes, tt) end)
+end
+-- the minimap rewrites its tooltip while the mouse moves over the dots: look again often
+ns.Every(0.1, function() if GameTooltip and GameTooltip:IsShown() then decorateNodes(GameTooltip) end end, "prof:nodetip")
