@@ -254,7 +254,7 @@ function IsShiftKeyDown() return false end
 function IsControlKeyDown() return false end
 soundsPlayed = {}
 function PlaySound(id) soundsPlayed[#soundsPlayed + 1] = id end
-function hooksecurefunc(obj, name, fn) local orig = obj[name]; obj[name] = function(...) local r = { orig(...) }; fn(...); return unpack(r) end end
+function hooksecurefunc(obj, name, fn) if type(obj) == "string" then obj, name, fn = _G, obj, name end; local orig = obj[name]; obj[name] = function(...) local r = { orig(...) }; fn(...); return unpack(r) end end
 -- the modern auction house: a replicated list of every auction (itemID, count, buyout), 0-based
 local REPLICATE = { { 783, 2, 500 }, { 783, 1, 400 }, { 2140, 1, 150 }, { 2770, 20, 600 }, { 2770, 5, 0 }, { 2835, 10, 30 } }
 C_AuctionHouse = { requests = 0,
@@ -764,7 +764,6 @@ fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-y", 2575); fire("CHAT_MSG_LOOT"
 world.tooltip = "Tin Vein"; fire("UI_ERROR_MESSAGE", 50, "Requires Mining 65"); world.tooltip = nil
 world.tradeskillOpen = "Engineering"; fire("TRADE_SKILL_SHOW"); fire("TRADE_SKILL_LIST_UPDATE"); advance(1); world.tradeskillOpen = nil
 fire("TRAINER_SHOW"); advance(2)
-local trainerProbe = ns.db.diag and ns.db.diag.trainerProbe and ns.db.diag.trainerProbe[1]
 advance(2)
 hud("after mining, opening Engineering and visiting the trainer")
 PROFS[8][3] = 36; fire("SKILL_LINES_CHANGED"); advance(50)
@@ -2372,7 +2371,70 @@ do
         fromBasic and notPulled and saved and back and alone)
     C_AddOns, Minimap, BasicMinimapSV, ns.char.minimapPos = wasAddOns, wasMinimap, nil, nil
 end
-check("trainer probe: a trainer visit is noted for the saved variables", type(trainerProbe) == "string" and trainerProbe:find("services=", 1, true) ~= nil)
+do
+    -- the trainer window: a tree of rows, sorted and (in Train Beast) the pet's known ranks hidden
+    local saved = { GetTrainerServiceInfo, GetTrainerServiceSkillReq, GetTrainerServiceLevelReq, GetNumTrainerServices, C_Trainer, C_SpellBook, Enum, GetTrainerServiceTypeFilter }
+    local LIST
+    local function makeTree(n)
+        local dp = { nodes = {} }
+        for i = 1, n do dp.nodes[i] = { data = { skillIndex = i, displayIndex = i }, GetData = function(self) return self.data end } end
+        function dp:Enumerate() local i = 0; return function() i = i + 1; if self.nodes[i] then return i, self.nodes[i] end end end
+        function dp:Remove(node) for i, x in ipairs(self.nodes) do if x == node then table.remove(self.nodes, i); return end end end
+        function dp:SetSortComparator(fn) table.sort(self.nodes, fn) end
+        return dp
+    end
+    local frame = { ScrollBox = {} }
+    function frame.ScrollBox:GetDataProvider() return self.dp end
+    local faded = {}
+    function frame.ScrollBox:ForEachFrame(fn)
+        for _, node in ipairs(self.dp.nodes) do
+            local b = { GetElementData = function() return node.data end, SetAlpha = function(_, a) faded[node.data.skillIndex] = a end }
+            fn(b)
+        end
+    end
+    ClassTrainerFrame = frame
+    function GetTrainerServiceInfo(i) local r = LIST[i]; return r[1], r[2], 1, r[4], r[5] end
+    function GetTrainerServiceSkillReq(i) return nil, LIST[i][3], true end
+    function GetTrainerServiceLevelReq(i) return LIST[i][4] end
+    function GetNumTrainerServices() return #LIST end
+    local kind = 0
+    C_Trainer = { GetTrainerType = function() return kind end }
+    local showKnown = false
+    function GetTrainerServiceTypeFilter(t) if t == "used" then return showKnown end return true end
+    Enum = setmetatable({ SpellBookSpellBank = { Pet = 1 } }, { __index = saved[7] })
+    local BOOK = { { "Bite", "Rank 4" }, { "Growl", "Rank 3" }, { "Arcane Resistance", "Rank 1" }, { "Attack", "Pet Command" } }
+    C_SpellBook = { GetSpellBookItemName = function(i) local b = BOOK[i]; if b then return b[1], b[2] end end }
+    local function order() local out = {}; for _, n in ipairs(frame.ScrollBox.dp.nodes) do out[#out + 1] = LIST[n.data.skillIndex][1] .. LIST[n.data.skillIndex][5] end; return table.concat(out, ",") end
+    -- a mining trainer in the game's order
+    LIST = { { "Artisan Mining", "unavailable", 200, 35, "" }, { "Azerothium Bar", "unavailable", 275, 0, "" }, { "Iron Bar", "unavailable", 125, 0, "" },
+        { "Gold Bar", "unavailable", 155, 0, "" }, { "Copper Bar", "used", 1, 0, "" }, { "Silver Bar", "available", 75, 0, "" } }
+    frame.ScrollBox.dp = makeTree(#LIST)
+    ns.SortTrainer()
+    local mining = order()
+    -- Train Beast: Joy knows Bite 4, Growl 3, Arcane Resistance 1
+    kind = 3
+    LIST = { { "Bite", "available", 0, 1, "Rank 1" }, { "Great Stamina", "available", 0, 10, "Rank 1" }, { "Growl", "available", 0, 1, "Rank 1" },
+        { "Bite", "available", 0, 8, "Rank 2" }, { "Bite", "unavailable", 0, 40, "Rank 5" }, { "Arcane Resistance", "available", 0, 30, "Rank 2" }, { "Growl", "available", 0, 10, "Rank 3" } }
+    frame.ScrollBox.dp = makeTree(#LIST)
+    ns.SortTrainer()
+    local beast = order()
+    showKnown = true
+    frame.ScrollBox.dp = makeTree(#LIST); faded = {}
+    ns.SortTrainer()
+    local beastAll, fadedKnown = order(), faded[1] == 0.45 and faded[2] == 1
+    ns.db.trainerSort = false
+    frame.ScrollBox.dp = makeTree(#LIST)
+    ns.SortTrainer()
+    local off = order()
+    ns.db.trainerSort = true
+    check("trainer: sorted train now / not yet / known by skill (" .. mining .. "); pet ranks known hidden (" .. beast .. "), faded with the filter; off leaves it",
+        mining == "Silver Bar,Iron Bar,Gold Bar,Artisan Mining,Azerothium Bar,Copper Bar"
+        and beast == "Great StaminaRank 1,Arcane ResistanceRank 2,BiteRank 5"
+        and beastAll == "Great StaminaRank 1,Arcane ResistanceRank 2,BiteRank 5,BiteRank 1,GrowlRank 1,BiteRank 2,GrowlRank 3"
+        and fadedKnown and off:sub(1, 10) == "BiteRank 1")
+    GetTrainerServiceInfo, GetTrainerServiceSkillReq, GetTrainerServiceLevelReq, GetNumTrainerServices, C_Trainer, C_SpellBook, Enum, GetTrainerServiceTypeFilter = unpack(saved, 1, 8)
+    ClassTrainerFrame = nil
+end
 do
     local profs = { Mining = { rank = 112 } }
     local iron = ns.NodeTipText("Iron Deposit", profs) or ""

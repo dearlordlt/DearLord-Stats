@@ -291,3 +291,14 @@ line's text is a secret value: addons can show it, never read or compare it. The
 is `{ dataInstanceID = ..., lines = {}, type = 21 }`: no name either. So nothing can tell which node a
 minimap dot is. Node tooltips (2.38.0) work on the node in the world, where the name is readable.
 Questie does not read the dots either: its minimap pins are its own, placed from its database.
+
+## Trainer window (2026-12-05)
+
+`ClassTrainerFrame.ScrollBox` holds a TreeListDataProvider (`Enumerate(nil, nil, false)` needs the
+third argument). Its rows are depth-1 nodes whose data is `{ skillIndex, displayIndex, trainerType,
+playerMoney }`; the list fills a moment after TRAINER_SHOW. `GetTrainerServiceInfo(i)` gives name,
+"available"/"unavailable"/"used", icon, level, "Rank N". `C_Trainer.GetTrainerType()` is 0 at an NPC
+pet trainer and 3 in the pet's own Train Beast window, where every rank is offered as available even
+when the pet knows it; the pet's spellbook (`C_SpellBook.GetSpellBookItemName(i, Enum.SpellBookSpellBank.Pet)`)
+gives name and "Rank N" to tell. Clicking a row trains its `skillIndex`, so the order can change.
+

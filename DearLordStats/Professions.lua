@@ -644,106 +644,117 @@ ns.Every(0.1, function() if GameTooltip and GameTooltip:IsShown() then decorateN
 ns.OnLogin(function() if ns.db.diag then ns.db.diag.nodeTip, ns.db.diag.nodeTipData = nil, nil end end, "prof:nodetip:login")
 
 ----------------------------------------------------------------------
--- probe: how this client builds the trainer window and the pet trainer, and what the pet's
--- spellbook says (diag.trainerProbe, once per kind of window per session), before sorting them
+-- the trainer window, sorted: what you can train now first, then what you cannot yet, then what
+-- you already know; within each by the skill (professions) or level it needs. In the pet's own
+-- training window ("Train Beast") the game offers every rank as if new: the ranks your pet already
+-- knows (read from its spellbook) count as known, hidden unless the "Already Known" filter is on,
+-- otherwise faded. Only the order and the fading change: each row still trains its own service.
 ----------------------------------------------------------------------
-local trainerProbed = {}
-local function probeTrainer(event)
-    local d = ns.db and ns.db.diag
-    if not d then return end
-    local out = { "event=" .. event }
-    local function add(k, v) out[#out + 1] = k .. "=" .. v end
-    local function try(label, fn, ...) local r = { pcall(fn, ...) }; if r[1] then table.remove(r, 1); return ns.dump(r) end; return "error:" .. tostring(r[2]) end
-    -- visible frames with these words in their names
-    local seen = {}
-    for k, v in pairs(_G) do
-        if type(k) == "string" and type(v) == "table" and (k:find("Train") or k:find("Craft") or k:find("PetStable")) and not k:find("Tooltip") and not k:find("WhatsTraining") then
-            local ok, shown = pcall(function() return v.IsVisible and v:IsVisible() and v.GetObjectType and v:GetObjectType() == "Frame" end)
-            if ok and shown then seen[#seen + 1] = k end
-        end
-    end
-    table.sort(seen)
-    add("visible", table.concat(seen, ",", 1, math.min(#seen, 25)))
-    add("fn", "Update=" .. type(_G.ClassTrainerFrame_Update) .. " Init=" .. type(_G.ClassTrainerFrame_InitServiceButton))
-    local ct = _G.ClassTrainerFrame
-    if type(ct) == "table" then
-        local keys = {}
-        for k, v in pairs(ct) do if type(k) == "string" then keys[#keys + 1] = k .. ":" .. type(v):sub(1, 1) end end
-        table.sort(keys)
-        add("ctKeys", tostring(#keys))
-        add("ctShown", tostring(ct:IsShown()))
-        local sb = ct.ScrollBox
-        local dp = sb and sb.GetDataProvider and sb:GetDataProvider()
-        if dp then
-            local methods = {}
-            for k, v in pairs(dp) do if type(v) == "function" then methods[#methods + 1] = k end end
-            table.sort(methods)
-            add("dp", tostring(#methods))
-            local els = {}
-            local ok, err = pcall(function()                    -- a tree: headers with their services under them
-                local count = 0
-                for _, node in dp:Enumerate(nil, nil, false) do
-                    count = count + 1
-                    local data = node.GetData and node:GetData() or node
-                    local depth = node.GetDepth and node:GetDepth()
-                    if count <= 12 then els[#els + 1] = tostring(depth) .. ":" .. ns.dump(data) end
-                end
-                els[#els + 1] = "count=" .. count
-            end)
-            if not ok then els[#els + 1] = "error:" .. tostring(err):sub(1, 120) end
-            add("dpEls", table.concat(els, " "))
-        else add("dp", "none") end
-        add("step", tostring(ct.skillStepIndex) .. "/" .. try("step", GetTrainerServiceStepIndex))
-    end
-    add("tradeskill", try("ts", IsTradeskillTrainer))
-    add("trainerType", (C_Trainer and C_Trainer.GetTrainerType) and try("tt", C_Trainer.GetTrainerType) or "none")
-    add("filters", try("f", function() return GetTrainerServiceTypeFilter("available"), GetTrainerServiceTypeFilter("unavailable"), GetTrainerServiceTypeFilter("used") end))
-    local n = GetNumTrainerServices and N(GetNumTrainerServices()) or 0
-    add("services", tostring(n))
-    for i = 1, math.min(n, 14) do
-        local tip = C_TooltipInfo and C_TooltipInfo.GetTrainerService and C_TooltipInfo.GetTrainerService(i)
-        add("s" .. i, try("i", GetTrainerServiceInfo, i) .. " skill=" .. try("s", GetTrainerServiceSkillReq, i) .. " lvl=" .. try("l", GetTrainerServiceLevelReq, i)
-            .. " cost=" .. try("c", GetTrainerServiceCost, i) .. " tip=" .. (tip and (ns.dump(tip.id) .. "/" .. ns.dump(tip.type)) or "nil"))
-    end
-    -- the old craft window, which beast training used in the original game
-    if GetNumCrafts then
-        local c = N(GetNumCrafts()) or 0
-        add("crafts", tostring(c) .. " line=" .. try("cl", GetCraftDisplaySkillLine))
-        for i = 1, math.min(c, 6) do add("c" .. i, try("ci", GetCraftInfo, i)) end
-    end
-    -- the pet's spellbook
+local TYPE_ORDER = { available = 1, unavailable = 2, used = 3 }
+local PET_TRAINER = 3                                           -- C_Trainer.GetTrainerType() of the pet's own window
+local trainer = { hookedUpdate = false, hookedInit = false, known = {}, sorting = false }
+ns.trainerSort = trainer
+
+local function rankOf(text) return tonumber(type(text) == "string" and text:match("(%d+)") or nil) or 0 end
+
+-- the pet's spellbook: name -> highest rank (0 for a spell without ranks)
+local function petRanks()
+    local out = {}
     local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet
-    local spells = {}
-    if C_SpellBook and C_SpellBook.GetSpellBookItemName and bank then
-        add("petHas", try("h", C_SpellBook.HasPetSpells))
-        for i = 1, 30 do
-            local ok, name, sub = pcall(C_SpellBook.GetSpellBookItemName, i, bank)
-            if not ok or name == nil then break end
-            spells[#spells + 1] = ns.dump(name) .. "(" .. ns.dump(sub) .. ")"
-        end
-        add("petBook", table.concat(spells, ","))
-        local ok, info = pcall(C_SpellBook.GetSpellBookItemInfo, 1, bank)
-        add("petInfo1", ok and ns.dump(info) or "error")
-    elseif GetSpellBookItemName then
-        for i = 1, 30 do
-            local ok, name, sub = pcall(GetSpellBookItemName, i, "pet")
-            if not ok or name == nil then break end
-            spells[#spells + 1] = ns.dump(name) .. "(" .. ns.dump(sub) .. ")"
-        end
-        add("petBookOld", table.concat(spells, ","))
+    for i = 1, 80 do
+        local ok, name, sub
+        if C_SpellBook and C_SpellBook.GetSpellBookItemName and bank then ok, name, sub = pcall(C_SpellBook.GetSpellBookItemName, i, bank)
+        elseif GetSpellBookItemName then ok, name, sub = pcall(GetSpellBookItemName, i, "pet")
+        else break end
+        if not ok or name == nil then break end
+        name = S(name)
+        if name then out[name] = math.max(out[name] or 0, rankOf(S(sub))) end
     end
-    -- kept across logins: an empty list is noted only while nothing better is there
-    d.trainerProbe = d.trainerProbe or {}
-    if n == 0 and #d.trainerProbe > 0 then return end
-    for i = #d.trainerProbe, 1, -1 do if d.trainerProbe[i]:find("services=0 ", 1, true) then table.remove(d.trainerProbe, i) end end
-    d.trainerProbe[#d.trainerProbe + 1] = table.concat(out, " | ")
-    while #d.trainerProbe > 4 do table.remove(d.trainerProbe, 1) end
+    return out
 end
--- the list fills in after the window opens: probe a second later, and once more on its first update
-for _, ev in ipairs({ "TRAINER_SHOW", "TRAINER_UPDATE", "CRAFT_SHOW" }) do
-    ns.On(ev, function()
-        if trainerProbed[ev] and trainerProbed[ev] >= 2 then return end
-        trainerProbed[ev] = (trainerProbed[ev] or 0) + 1
-        ns.After(1.5, function() probeTrainer(ev) end, "prof:trainerprobe")
-    end, "prof:trainerprobe:" .. ev)
+
+local function trainerType()
+    if C_Trainer and C_Trainer.GetTrainerType then return N((C_Trainer.GetTrainerType())) end
 end
+
+local function nodeData(node) return type(node) == "table" and (node.GetData and node:GetData() or node.data) or nil end
+
+-- each service in the list: its state, what it needs, and whether the pet already knows it
+local function serviceFacts(index, pet)
+    local name, kind, _, _, rank = GetTrainerServiceInfo(index)
+    name, kind, rank = S(name), S(kind), S(rank)
+    local need = 0
+    if GetTrainerServiceSkillReq then need = N((select(2, GetTrainerServiceSkillReq(index)))) or 0 end
+    local level = GetTrainerServiceLevelReq and N((GetTrainerServiceLevelReq(index))) or 0
+    local r = rankOf(rank)
+    local knows = pet and name and pet[name] ~= nil and (r <= pet[name] or (pet[name] == 0 and r <= 1))
+    if knows then kind = "used" end
+    return { name = name or "", order = TYPE_ORDER[kind] or 2, need = need, level = level, rank = r, known = knows and true or false }
+end
+
+local function fade(button)
+    local data = button and button.GetElementData and button:GetElementData()
+    local index = type(data) == "table" and N(data.skillIndex)
+    button:SetAlpha(index and trainer.known[index] and 0.45 or 1)
+end
+
+local function sortTrainer()
+    if trainer.sorting or not ns.db or ns.db.trainerSort == false then return end
+    local frame = _G.ClassTrainerFrame
+    local box = type(frame) == "table" and frame.ScrollBox
+    local dp = box and box.GetDataProvider and box:GetDataProvider()
+    if not (dp and dp.Enumerate and dp.SetSortComparator) or not GetTrainerServiceInfo then return end
+    trainer.sorting = true
+    local pet = trainerType() == PET_TRAINER and petRanks() or nil
+    local facts, nodes = {}, {}
+    trainer.known = {}
+    for _, node in dp:Enumerate(nil, nil, false) do
+        local data = nodeData(node)
+        local index = type(data) == "table" and N(data.skillIndex)
+        if index then
+            facts[index] = serviceFacts(index, pet)
+            if facts[index].known then trainer.known[index] = true; nodes[#nodes + 1] = node end
+        end
+    end
+    -- known pet ranks: gone unless the "Already Known" filter asks for them
+    local showKnown = GetTrainerServiceTypeFilter and B(GetTrainerServiceTypeFilter("used")) == true
+    if pet and not showKnown and dp.Remove then
+        for _, node in ipairs(nodes) do pcall(dp.Remove, dp, node) end
+    end
+    local function key(node)
+        local data = nodeData(node)
+        local index = type(data) == "table" and N(data.skillIndex) or 0
+        return facts[index], index
+    end
+    dp:SetSortComparator(function(a, b)
+        local fa, ia = key(a)
+        local fb, ib = key(b)
+        if not (fa and fb) then return ia < ib end
+        if fa.order ~= fb.order then return fa.order < fb.order end
+        if fa.need ~= fb.need then return fa.need < fb.need end
+        if fa.level ~= fb.level then return fa.level < fb.level end
+        if fa.name ~= fb.name then return fa.name < fb.name end
+        if fa.rank ~= fb.rank then return fa.rank < fb.rank end
+        return ia < ib
+    end, true)
+    if box.ForEachFrame then box:ForEachFrame(fade) end
+    trainer.sorted = (trainer.sorted or 0) + 1
+    trainer.sorting = false
+end
+ns.SortTrainer = function() local ok = ns.safe("prof:trainersort", sortTrainer); if not ok then trainer.sorting = false end end
+
+local function hookTrainer()
+    if not hooksecurefunc then return end
+    if not trainer.hookedUpdate and type(_G.ClassTrainerFrame_Update) == "function" then
+        trainer.hookedUpdate = true
+        hooksecurefunc("ClassTrainerFrame_Update", function() ns.SortTrainer() end)
+    end
+    if not trainer.hookedInit and type(_G.ClassTrainerFrame_InitServiceButton) == "function" then
+        trainer.hookedInit = true
+        hooksecurefunc("ClassTrainerFrame_InitServiceButton", function(button) ns.safe("prof:trainerfade", fade, button) end)
+    end
+end
+ns.On("ADDON_LOADED", function(name) if name == "Blizzard_TrainerUI" then hookTrainer() end end, "prof:trainerhook")
+ns.On("TRAINER_SHOW", function() hookTrainer(); ns.After(0, ns.SortTrainer, "prof:trainersort") end, "prof:trainersort:show")
+ns.On("TRAINER_UPDATE", function() ns.After(0, ns.SortTrainer, "prof:trainersort") end, "prof:trainersort:update")
+ns.OnLogin(function() hookTrainer(); if ns.db.diag then ns.db.diag.trainerProbe = nil end end, "prof:trainerhook:login")

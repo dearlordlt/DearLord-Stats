@@ -163,6 +163,9 @@ The report (`/dls`, or click either text block; resizable, Escape closes):
   gathering by zone, nodes your skill was too low for.
 - **Minimap place, with BasicMinimap**: the spot you drag the minimap to is kept per character and put
   back after the game's own layout moves it at login. Does nothing without BasicMinimap; a setting.
+- **Trainer window sorted**: what you can train now first, then what you cannot yet, then what you know,
+  each by the skill or level it needs. In the pet's Train Beast window the ranks your pet already knows
+  are hidden (shown faded with the "Already Known" filter), since the game offers them all as new.
 - **Herbs and ores in tooltips** (the node in the world; the minimap's dot text is hidden from addons on this client): each name coloured by this character's
   skill, with the skill it needs. Red when you cannot gather it yet, orange / yellow / green for a
   skill-up that is sure / likely / unlikely, grey when it gives none any more.

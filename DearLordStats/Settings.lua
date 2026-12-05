@@ -22,6 +22,7 @@ local CONTROLS = {
     { type = "check", key = "showGold", label = "Gold line in the XP window" },
     { type = "check", key = "showRun", label = "Dungeon line in the XP window: time, XP and profit of the run you are in" },
     { type = "check", key = "showProf", label = "Profession line while gathering or crafting" },
+    { type = "check", key = "trainerSort", label = "Trainers: sorted (train now, not yet, known; by skill or level), and what your pet already knows hidden in Train Beast" },
     { type = "check", key = "nodeTips", label = "Herbs and ores in tooltips: coloured by your skill, with the skill they need" },
     { type = "check", key = "showPet", label = "Hunter pet lines: level, XP, happiness, loyalty, training points" },
     { type = "check", key = "showThreat", label = "Threat window: opens with each fight when you have a pet out or a group" },
