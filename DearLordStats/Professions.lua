@@ -732,11 +732,12 @@ local function probeTrainer(event)
         end
         add("petBookOld", table.concat(spells, ","))
     end
-    local kind = event .. ":" .. tostring(n > 0 and S((GetTrainerServiceInfo(1))) or "none")
+    -- kept across logins: an empty list is noted only while nothing better is there
     d.trainerProbe = d.trainerProbe or {}
+    if n == 0 and #d.trainerProbe > 0 then return end
+    for i = #d.trainerProbe, 1, -1 do if d.trainerProbe[i]:find("services=0 ", 1, true) then table.remove(d.trainerProbe, i) end end
     d.trainerProbe[#d.trainerProbe + 1] = table.concat(out, " | ")
-    while #d.trainerProbe > 6 do table.remove(d.trainerProbe, 1) end
-    return kind
+    while #d.trainerProbe > 4 do table.remove(d.trainerProbe, 1) end
 end
 -- the list fills in after the window opens: probe a second later, and once more on its first update
 for _, ev in ipairs({ "TRAINER_SHOW", "TRAINER_UPDATE", "CRAFT_SHOW" }) do
@@ -746,4 +747,3 @@ for _, ev in ipairs({ "TRAINER_SHOW", "TRAINER_UPDATE", "CRAFT_SHOW" }) do
         ns.After(1.5, function() probeTrainer(ev) end, "prof:trainerprobe")
     end, "prof:trainerprobe:" .. ev)
 end
-ns.OnLogin(function() if ns.db.diag then ns.db.diag.trainerProbe = nil end end, "prof:trainerprobe:login")
