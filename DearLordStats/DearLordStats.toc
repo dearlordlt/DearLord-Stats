@@ -2,7 +2,7 @@
 ## Title: DearLord Stats
 ## Notes: Quiet HUD for latency, spell lag, FPS, XP and gold, a damage meter, a threat window, plus a report on combat feel, abilities, professions, notes and summaries.
 ## Author: DearLord
-## Version: 2.38.6
+## Version: 2.39.0
 ## SavedVariables: DearLordStatsDB, DearLordAuctionDB, DearLordCensusDB
 
 Core.lua
@@ -15,6 +15,7 @@ Threat.lua
 Growl.lua
 Ready.lua
 PartyTargets.lua
+Minimap.lua
 Shield.lua
 Windfury.lua
 Health.lua

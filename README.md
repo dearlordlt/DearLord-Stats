@@ -161,6 +161,8 @@ The report (`/dls`, or click either text block; resizable, Escape closes):
 - **Professions**: skill-ups this session, what you can craft *right now* from your bags for points
   (orange / yellow / green), a rough shopping list to the next milestone, remembered trainer unlocks,
   gathering by zone, nodes your skill was too low for.
+- **Minimap place, with BasicMinimap**: the spot you drag the minimap to is kept per character and put
+  back after the game's own layout moves it at login. Does nothing without BasicMinimap; a setting.
 - **Herbs and ores in tooltips** (the node in the world; the minimap's dot text is hidden from addons on this client): each name coloured by this character's
   skill, with the skill it needs. Red when you cannot gather it yet, orange / yellow / green for a
   skill-up that is sure / likely / unlikely, grey when it gives none any more.

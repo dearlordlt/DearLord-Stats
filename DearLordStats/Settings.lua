@@ -29,6 +29,7 @@ local CONTROLS = {
     { type = "slider", key = "threatWarnAt", label = "Warn at", min = 70, max = 100, step = 5, suffix = "%" },
     { type = "check", key = "threatSound", label = "Threat warning sound" },
     { type = "check", key = "growlWarn", label = "Growl reminder: on autocast in a dungeon group, or off when you are alone" },
+    { type = "check", key = "minimapKeep", label = "Minimap stays where you drag it, per character (with BasicMinimap)" },
     { type = "check", key = "partyTargets", label = "Party targets: beside each party frame, what that member is targeting (click to target it)" },
     { type = "check", key = "partyTargetsSelf", label = "Party targets: also your own target and your pet's, beside your frames in the party frame" },
     { type = "choice", key = "partyTargetSide", label = "Party targets sit", options = function() return ns.PARTY_TARGET_SIDES end },

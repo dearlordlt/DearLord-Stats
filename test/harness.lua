@@ -2340,6 +2340,38 @@ check("loot reset filed the session under history", ns.db.lootHistory and #ns.db
 check("junk in bags: 4 x 12c", (select(1, ns.JunkInBags())) == 48)
 check("settings page: every control exercised (" .. touched .. ") and values changed", touched >= 23 and settingsChanged)
 check("settings reset restores defaults", afterReset)
+do
+    -- the minimap: BasicMinimap draggable, the game's layout puts it elsewhere at login
+    local wasAddOns, wasMinimap = C_AddOns, Minimap
+    local loaded = true
+    C_AddOns = setmetatable({ IsAddOnLoaded = function(name) return name == "BasicMinimap" and loaded end }, { __index = wasAddOns or {} })
+    local container = widget("Frame", "MinimapContainer")
+    Minimap = widget("Frame", "Minimap")
+    Minimap.anchor = { "CENTER", container, "CENTER", 0, 0 }
+    function Minimap:GetPoint() local a = self.anchor; return a[1], a[2], a[3], a[4], a[5] end
+    function Minimap:ClearAllPoints() self.anchor = { } end
+    function Minimap:SetPoint(p, rel, rp, x, y) self.anchor = { p, rel, rp, x, y } end
+    function Minimap:HookScript(n, fn) local old = self.scripts[n]; self.scripts[n] = function(...) if old then old(...) end; fn(...) end end
+    Minimap.scripts.OnDragStop = function(self) end                                   -- BasicMinimap's own
+    BasicMinimapSV = { profileKeys = {}, profiles = { Default = { position = { "BOTTOM", "BOTTOM", 578, 22 } } } }
+    ns.char.minimapPos = nil
+    advance(1.5)
+    local fromBasic = Minimap.anchor[1] == "BOTTOM" and Minimap.anchor[2] == UIParent and Minimap.anchor[4] == 578
+    -- a drag to the top left: kept for this character
+    Minimap.scripts.OnDragStart(Minimap); Minimap.anchor = { "TOPLEFT", UIParent, "TOPLEFT", 40, -60 }; advance(1.5)
+    local notPulled = Minimap.anchor[1] == "TOPLEFT"
+    Minimap.scripts.OnDragStop(Minimap)
+    local saved = ns.char.minimapPos and ns.char.minimapPos[1] == "TOPLEFT" and ns.char.minimapPos[3] == 40
+    -- the game's layout moves it back: put where it was dragged
+    Minimap.anchor = { "CENTER", container, "CENTER", 0, 0 }; advance(1.5)
+    local back = Minimap.anchor[1] == "TOPLEFT" and Minimap.anchor[2] == UIParent and Minimap.anchor[5] == -60
+    -- without BasicMinimap: left alone
+    loaded = false; Minimap.anchor = { "CENTER", container, "CENTER", 0, 0 }; advance(1.5)
+    local alone = Minimap.anchor[2] == container
+    check("minimap: placed where BasicMinimap saved it, a drag is kept per character and not pulled back while dragging, the game's layout undone; nothing without BasicMinimap",
+        fromBasic and notPulled and saved and back and alone)
+    C_AddOns, Minimap, BasicMinimapSV, ns.char.minimapPos = wasAddOns, wasMinimap, nil, nil
+end
 check("trainer probe: a trainer visit is noted for the saved variables", type(trainerProbe) == "string" and trainerProbe:find("services=", 1, true) ~= nil)
 do
     local profs = { Mining = { rank = 112 } }
