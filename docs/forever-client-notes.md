@@ -302,3 +302,11 @@ pet trainer and 3 in the pet's own Train Beast window, where every rank is offer
 when the pet knows it; the pet's spellbook (`C_SpellBook.GetSpellBookItemName(i, Enum.SpellBookSpellBank.Pet)`)
 gives name and "Rank N" to tell. Clicking a row trains its `skillIndex`, so the order can change.
 
+
+## The auction list stays in the client and goes stale (2026-12-13)
+
+`REPLICATE_ITEM_LIST_UPDATE` fires again long after a full read, whenever item data loads, with the list the
+client still holds. Auctions that ended drop out of it, so hours later it is mostly what did not sell. Seen:
+a full read of 281,519 rows, then 3.5 hours later an unrequested list of 112,640 rows; reading it set Wool
+Cloth to 81s (usual 2s) and moved 1,600 of 6,500 items by half or more. Since 2.40.2 a list nobody asked
+for is read only for a house with no prices yet; a late answer to our own request is still read.

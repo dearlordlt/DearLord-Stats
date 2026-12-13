@@ -1064,6 +1064,20 @@ if MODE ~= "bare" then
     fire("REPLICATE_ITEM_LIST_UPDATE"); advance(2)
     scanResult.lateTaken = DearLordAuctionDB.lastRead ~= before and DearLordAuctionDB.lastRead == DearLordAuctionDB.lastRequest
     scanResult.silentLogged = ns.db.diag.ah.log[1].out == "no answer" and ns.db.diag.ah.log[1].how == "slash" and ns.db.diag.ah.log[1].late ~= nil
+    -- hours later the client fires again with what is left of that list (the cheap ones sold): nobody asked,
+    -- the house has prices, so it is not read
+    advance(16 * 60)
+    do
+        local house = DearLordAuctionDB.realms["ClassicBetaPvE2-Neutral"]
+        local keepP, keepRow = house and house.items[2140] and house.items[2140].p, REPLICATE[3][3]
+        local readBefore = DearLordAuctionDB.lastRead
+        REPLICATE[3][3] = 99999
+        fire("REPLICATE_ITEM_LIST_UPDATE"); advance(2)
+        fire("REPLICATE_ITEM_LIST_UPDATE"); advance(2)
+        REPLICATE[3][3] = keepRow
+        scanResult.staleRefused = keepP ~= nil and house.items[2140].p == keepP and DearLordAuctionDB.lastRead == readBefore
+            and (ns.db.diag.ah.refused or 0) >= 1
+    end
     fire("AUCTION_HOUSE_CLOSED"); world.npc = nil
     -- the price browser: trend, search, history
     scanResult.trend = ns.AuctionTrend(2140)
@@ -2202,7 +2216,8 @@ if MODE ~= "bare" then
     check("scan: repeated list events after a finished scan do not start it again (" .. tostring(scanResult.rereads) .. ")", scanResult.rereads == 0)
     local feedHit = false; for _, l in ipairs(feedLog) do if strip(l):find("Auction scan  4 items", 1, true) then feedHit = true end end
     check("scan: feed line announces the result", feedHit)
-    check("scan: within the account's 15 minutes a second house asks nothing, but reads another addon's list", scanResult.neutralAsked == 0 and scanResult.foreign == 1)
+    check("scan: within the account's 15 minutes a second house asks nothing, but reads another addon's list for a house with no prices", scanResult.neutralAsked == 0 and scanResult.foreign == 1)
+    check("scan: a list nobody asked for is not read for a house that has prices (a stale list keeps what did not sell)", scanResult.staleRefused == true)
     check("scan: Auctionator's last Full Scan counts toward the 15 minutes (" .. tostring(scanResult.auctionatorWait) .. " s)", scanResult.auctionatorWait and scanResult.auctionatorWait >= 770 and scanResult.auctionatorWait <= 790)
     check("scan: the status row offers Try now while throttled, and it sends a request", scanResult.tryNow)
     check("scan: manual by default (a click on Scan prices)", scanResult.manualByDefault)
@@ -2215,7 +2230,7 @@ if MODE ~= "bare" then
     check("scan: each request is logged with how it was asked and how it ended (" .. tostring(scanResult.logEntry) .. ")", scanResult.logged and scanResult.silentLogged)
     check("panel: buttons on rows sit above the rows, so the row cannot swallow their click", scanResult.tryAbove)
     check("trend: Carving Knife fell from 2s to 1s 50c since the seed scan (-25%)", scanResult.trend == -25)
-    check("tooltip: with two days known there is no usual row yet (" .. norm(scanResult.tipTrend[2]) .. ")", (function() for _, l in ipairs(scanResult.tipTrend) do if l:find("usual") then return false end end; return true end)() and norm(scanResult.tipTrend[2]) == "Horde AH lowest 1s 50c 1 seen · just now")
+    check("tooltip: with two days known there is no usual row yet (" .. norm(scanResult.tipTrend[2]) .. ")", (function() for _, l in ipairs(scanResult.tipTrend) do if l:find("usual") then return false end end; return true end)() and norm(scanResult.tipTrend[2]) == "Horde AH lowest 1s 50c 1 seen · 17 min ago")
     check("search: 'carv' finds the knife with median and max", #scanResult.search == 1 and scanResult.search[1].name == "Carving Knife" and scanResult.search[1].med == 150 and scanResult.search[1].max == 150)
     check("history: two days for the knife, newest first", #scanResult.historyRows == 2 and scanResult.historyRows[1].min == 150 and scanResult.historyRows[2].min == 200)
     check("tooltip: holding Alt adds the other faction's line (" .. tostring(scanResult.tipAlt[3]) .. ")", #scanResult.tipAlt == 3 and norm(scanResult.tipAlt[3]) == "Alliance AH lowest 3s 0c 7 seen · yesterday")

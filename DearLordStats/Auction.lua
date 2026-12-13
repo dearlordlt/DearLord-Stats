@@ -399,14 +399,17 @@ end
 ns.On("REPLICATE_ITEM_LIST_UPDATE", function()
     local d = diag(); d.updates = (d.updates or 0) + 1
     local n = N(C_AuctionHouse.GetNumReplicateItems()) or 0
-    -- a list nobody here is waiting for: the late answer to a request this addon gave up on, or another addon's
-    -- full scan (Auctionator). Take it unless this house was read in the last 15 minutes: the list stays in the
-    -- client and the event fires again whenever item data loads, and must not be read over and over.
+    -- a list nobody here is waiting for: the late answer to a request this addon gave up on, or a list nobody
+    -- asked for just now. The client keeps the last list and fires this again whenever item data loads, and
+    -- auctions that ended drop out of it: read 13 Dec 2026, a list of 112,640 rows came up 3.5 hours after a
+    -- full read of 281,519, holding mostly what had not sold (Wool Cloth at 81s, its usual 2s), and its prices
+    -- replaced the day's. So a list nobody asked for is read only for a house with no prices yet.
     if scan.state == "idle" and ahOpen and ahKey and n > 0 and db() then
         local house = realmData(false, ahKey)
-        local recent = house and house.scanned and time() - house.scanned < THROTTLE
         local unread = time() - (db().lastRequest or 0) < THROTTLE and db().lastRead ~= db().lastRequest
-        if unread or not recent then
+        local empty = not (house and house.scanned)
+        if not unread and not empty and d.refusedAt ~= n then d.refused, d.refusedAt = (d.refused or 0) + 1, n end
+        if unread or empty then
             scan = { state = "requested", requestedAt = unread and db().lastRequest or time(), key = ahKey, late = unread, foreign = not unread }
             if unread then
                 d.late = (d.late or 0) + 1
