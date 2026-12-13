@@ -2218,6 +2218,19 @@ if MODE ~= "bare" then
     check("scan: feed line announces the result", feedHit)
     check("scan: within the account's 15 minutes a second house asks nothing, but reads another addon's list for a house with no prices", scanResult.neutralAsked == 0 and scanResult.foreign == 1)
     check("scan: a list nobody asked for is not read for a house that has prices (a stale list keeps what did not sell)", scanResult.staleRefused == true)
+    do  -- undoing one bad read: items it wrote go back a day, items only it had go, the house stays scanned
+        local X = 1797169796
+        DearLordAuctionDB.realms["Undo-Horde"] = { scanned = X, day = 2538, count = 3, auctions = 112640, items = {
+            [1] = { p = 8120, n = 270, d = 2538, t = X, h = "2538:8120:10195 2537:218:230 2536:223:248" },
+            [2] = { p = 500, n = 1, d = 2538, t = X, h = "2538:500:500" },
+            [3] = { p = 70, n = 9, d = 2538, t = X - 3600, h = "2538:70:80 2537:72:75" } } }
+        local undone = ns.AuctionUndoRead(X)
+        local u = DearLordAuctionDB.realms["Undo-Horde"]
+        check("auction: a bad read is undone (back a day, its own items dropped, others kept, house still scanned)",
+            undone == 2 and u.items[1].p == 218 and u.items[1].d == 2537 and u.items[1].h == "2537:218:230 2536:223:248"
+            and u.items[2] == nil and u.items[3].p == 70 and u.count == 2 and u.scanned == X - 3600)
+        DearLordAuctionDB.realms["Undo-Horde"] = nil
+    end
     check("scan: Auctionator's last Full Scan counts toward the 15 minutes (" .. tostring(scanResult.auctionatorWait) .. " s)", scanResult.auctionatorWait and scanResult.auctionatorWait >= 770 and scanResult.auctionatorWait <= 790)
     check("scan: the status row offers Try now while throttled, and it sends a request", scanResult.tryNow)
     check("scan: manual by default (a click on Scan prices)", scanResult.manualByDefault)
@@ -2327,7 +2340,7 @@ if MODE ~= "bare" then
     check("advisor: saved vendor prices start over with a new game build", advNewBuild)
     check("advisor: right-click hides a hint", advAfterHide and not find(advAfterHide.flips, 2506) and advAfterHide.flag)
     check("layout: a 1000px window puts sections side by side (" .. tostring(advWide) .. " rows in later columns)", advWide and advWide > 0)
-    check("auction history keeps day:min:median only", not DearLordAuctionDB.realms["ClassicBetaPvE2-Horde"].items[2140].h:find("%d+:%d+:%d+:%d+") and DearLordAuctionDB.version == 2)
+    check("auction history keeps day:min:median only", not DearLordAuctionDB.realms["ClassicBetaPvE2-Horde"].items[2140].h:find("%d+:%d+:%d+:%d+") and DearLordAuctionDB.version == 3)
 else
     check("loot: no auction data in a bare client, view still works", lootView and not lootView.hasAH and lootView.ahGain == 0 and ns.BagsForAuction() == nil)
 end

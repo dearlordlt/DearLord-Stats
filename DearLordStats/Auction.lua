@@ -94,7 +94,38 @@ ns.On("ADDON_LOADED", function(name)
         end
         DearLordAuctionDB.version = 2
     end
+    if DearLordAuctionDB.version < 3 then                     -- 2.40.3: undo the stale list read on 13 Dec 2026
+        ns.AuctionUndoRead(1797169796)
+        DearLordAuctionDB.version = 3
+    end
 end, "ah:loaded")
+
+-- Undo one read of the whole house (the stale list of 13 Dec 2026, read at that second): every item it wrote
+-- goes back to the day before, and an item only that read had is dropped. Returns how many were put back.
+function ns.AuctionUndoRead(at)
+    local undone = 0
+    for _, r in pairs(DearLordAuctionDB.realms) do
+        if r.scanned == at then
+            for id, e in pairs(r.items or {}) do
+                if e.t == at then
+                    local rest = (e.h or ""):match("^%S+%s+(.*)$")
+                    local d, mn = (rest or ""):match("^(%d+):(%d+)")
+                    if d then
+                        e.h, e.p, e.d, e.t, e.g = rest, tonumber(mn), tonumber(d), nil, nil
+                    else
+                        r.items[id] = nil
+                    end
+                    undone = undone + 1
+                end
+            end
+            local n, last = 0, nil                             -- the house stays scanned: as of the newest price left
+            for _, e in pairs(r.items) do n = n + 1; if e.t and (not last or e.t > last) then last = e.t end end
+            r.count, r.scanned, r.auctions = n, last or (at - 86400), nil
+            r.day = ns.AuctionDay(r.scanned)
+        end
+    end
+    return undone
+end
 ns.OnLogin(function() ns.AuctionKey() end, "ah:key")
 
 ----------------------------------------------------------------------
