@@ -2427,6 +2427,16 @@ do
     ns.SortTrainer()
     local off = order()
     ns.db.trainerSort = true
+    -- a click on Train is noted with the service it asked for and the server's answer
+    local clickFn
+    frame.TrainButton = { HookScript = function(_, _, fn) clickFn = fn end }
+    fire("TRAINER_SHOW"); advance(0.1)
+    frame.selectedService = 2
+    if clickFn then clickFn() end
+    fire("CHAT_MSG_SYSTEM", "Your pet has learned Great Stamina (Rank 1).")
+    local tc = ns.db.diag and ns.db.diag.trainClicks and ns.db.diag.trainClicks[#ns.db.diag.trainClicks]
+    check("trainer: a Train click is noted with its service and the answer (" .. tostring(tc and tc.name) .. " / " .. tostring(tc and tc.answer) .. ")",
+        tc ~= nil and tc.sel == 2 and tc.name == "Great Stamina" and tc.rank == "Rank 1" and tc.answer:find("learned", 1, true) ~= nil)
     check("trainer: sorted train now / not yet / known by skill (" .. mining .. "); pet ranks known hidden (" .. beast .. "), faded with the filter; off leaves it",
         mining == "Silver Bar,Iron Bar,Gold Bar,Artisan Mining,Azerothium Bar,Copper Bar"
         and beast == "Great StaminaRank 1,Arcane ResistanceRank 2,BiteRank 5"

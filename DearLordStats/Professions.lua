@@ -754,7 +754,42 @@ local function hookTrainer()
         hooksecurefunc("ClassTrainerFrame_InitServiceButton", function(button) ns.safe("prof:trainerfade", fade, button) end)
     end
 end
-ns.On("ADDON_LOADED", function(name) if name == "Blizzard_TrainerUI" then hookTrainer() end end, "prof:trainerhook")
+-- every click on Train, for the saved variables (diag.trainClicks): which service it asked for, with
+-- what the list said about it, and whether the server answered within three seconds. If Train ever
+-- does nothing, this tells a wrong row (the sorting) from a stuck window (the game)
+local lastClick
+local function noteTrainClick()
+    local d = ns.db and ns.db.diag
+    local frame = _G.ClassTrainerFrame
+    if not d or type(frame) ~= "table" then return end
+    local sel = N(frame.selectedService)
+    local name, kind, rank
+    if sel and GetTrainerServiceInfo then
+        local n, k, _, _, r = GetTrainerServiceInfo(sel)
+        name, kind, rank = S(n), S(k), S(r)
+    end
+    lastClick = { t = time(), sel = sel, name = name, kind = kind, rank = rank, sorted = ns.db.trainerSort ~= false,
+        type = trainerType(), services = GetNumTrainerServices and N(GetNumTrainerServices()) or nil, answer = "none" }
+    d.trainClicks = d.trainClicks or {}
+    table.insert(d.trainClicks, lastClick)
+    while #d.trainClicks > 10 do table.remove(d.trainClicks, 1) end
+end
+local function noteAnswer(what)
+    if lastClick and lastClick.answer == "none" and time() - lastClick.t <= 3 then lastClick.answer = what end
+end
+ns.On("TRAINER_UPDATE", function() noteAnswer("list updated") end, "prof:trainclick:update")
+ns.On("CHAT_MSG_SYSTEM", function(msg) msg = S(msg); if msg then noteAnswer(msg:sub(1, 80)) end end, "prof:trainclick:sys")
+ns.On("UI_ERROR_MESSAGE", function(_, msg) msg = S(msg); if msg then noteAnswer("error: " .. msg:sub(1, 80)) end end, "prof:trainclick:err")
+local function hookTrainButton()
+    local frame = _G.ClassTrainerFrame
+    local button = type(frame) == "table" and frame.TrainButton
+    if trainer.hookedButton or not (button and button.HookScript) then return end
+    trainer.hookedButton = true
+    button:HookScript("OnClick", function() ns.safe("prof:trainclick", noteTrainClick) end)
+end
+
+ns.On("ADDON_LOADED", function(name) if name == "Blizzard_TrainerUI" then hookTrainer(); hookTrainButton() end end, "prof:trainerhook")
+ns.On("TRAINER_SHOW", hookTrainButton, "prof:trainclick:show")
 ns.On("TRAINER_SHOW", function() hookTrainer(); ns.After(0, ns.SortTrainer, "prof:trainersort") end, "prof:trainersort:show")
 ns.On("TRAINER_UPDATE", function() ns.After(0, ns.SortTrainer, "prof:trainersort") end, "prof:trainersort:update")
 ns.OnLogin(function() hookTrainer(); if ns.db.diag then ns.db.diag.trainerProbe = nil end end, "prof:trainerhook:login")
